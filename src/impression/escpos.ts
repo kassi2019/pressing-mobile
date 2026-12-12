@@ -101,6 +101,9 @@ export class TicketEscPos {
     this.colonnes = largeur === 58 ? 32 : 48;
     this.jeu = accents;
     this.brut(ESC, 0x40); // initialisation
+    // Imprimantes vendues en mode chinois : sans cela, les accents (octets ≥ 0x80)
+    // sont lus deux par deux comme des idéogrammes.
+    this.brut(0x1c, 0x2e);
     if (accents !== 'SANS') this.brut(ESC, 0x74, TABLE[accents]);
   }
 

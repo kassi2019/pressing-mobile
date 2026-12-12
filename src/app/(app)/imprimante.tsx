@@ -6,6 +6,7 @@
  *    (recherche des appareils proches, puis choix dans la liste) ;
  * 2. Papier : 80 mm ou 58 mm ;
  * 3. Caractères : table PC850, PC858 ou sans accents (selon l'imprimante) ;
+ *    Bluetooth : débit normal ou lent (si le ticket sort avec des parasites) ;
  * 4. Page d'essai pour tout vérifier avant d'enregistrer.
  * L'adresse IP s'imprime en général en maintenant le bouton FEED de
  * l'imprimante à l'allumage (page d'auto-test).
@@ -20,7 +21,7 @@ import { useMessages } from '@/components/Messages';
 import { Bouton, Carte, Champ, Section } from '@/components/ui';
 import { pageEssai } from '@/impression/documents';
 import type { JeuCaracteres } from '@/impression/escpos';
-import { enregistrerImprimante, lireImprimante, PORT_PAR_DEFAUT, type ConfigImprimante } from '@/impression/reglages';
+import { enregistrerImprimante, lireImprimante, PORT_PAR_DEFAUT, type ConfigImprimante, type DebitImpression } from '@/impression/reglages';
 import {
   envoyer, ErreurImpression, impressionDirecteDisponible, rechercherBluetooth, type AppareilBluetooth,
 } from '@/impression/transport';
@@ -40,6 +41,7 @@ export default function ReglagesImprimante() {
   const [appareil, setAppareil] = useState<{ id: string; nom: string } | null>(null);
   const [largeur, setLargeur] = useState<58 | 80>(80);
   const [accents, setAccents] = useState<JeuCaracteres>('PC850');
+  const [debit, setDebit] = useState<DebitImpression>('NORMAL');
   const [enregistree, setEnregistree] = useState(false);
 
   const [recherche, setRecherche] = useState(false);
@@ -53,6 +55,7 @@ export default function ReglagesImprimante() {
         setConnexion(c.connexion);
         setLargeur(c.largeur);
         setAccents(c.accents);
+        setDebit(c.debit ?? 'NORMAL');
         if (c.connexion === 'WIFI') { setHote(c.hote); setPort(String(c.port)); }
         else setAppareil({ id: c.appareilId, nom: c.appareilNom });
         setEnregistree(true);
@@ -73,7 +76,7 @@ export default function ReglagesImprimante() {
       return { connexion, hote: hote.trim(), port: portNombre, largeur, accents };
     }
     if (!appareil) return null;
-    return { connexion, appareilId: appareil.id, appareilNom: appareil.nom, largeur, accents };
+    return { connexion, appareilId: appareil.id, appareilNom: appareil.nom, largeur, accents, debit };
   }
   const complete = config() !== null;
 
@@ -219,6 +222,17 @@ export default function ReglagesImprimante() {
           </View>
           <Text style={[textes.petit, { marginTop: espaces.s }]}>Imprimez une page d’essai : si les accents sont mal imprimés, essayez un autre choix.</Text>
         </Section>
+
+        {/* ------------------------------------------------ Débit (Bluetooth) */}
+        {connexion === 'BLUETOOTH' && (
+          <Section titre="Vitesse d’envoi">
+            <View style={styles.choix}>
+              <Option titre="Normale" texte="Recommandée" actif={debit === 'NORMAL'} onPress={() => setDebit('NORMAL')} />
+              <Option titre="Lente" texte="Plus sûre" actif={debit === 'LENT'} onPress={() => setDebit('LENT')} />
+            </View>
+            <Text style={[textes.petit, { marginTop: espaces.s }]}>Si le ticket sort avec des caractères parasites ou des lignes mélangées, choisissez « Lente ».</Text>
+          </Section>
+        )}
 
         <View style={{ gap: espaces.m, marginTop: espaces.xl }}>
           <Bouton titre="Imprimer une page d’essai" icone="print-outline" variante="secondaire" desactive={!complete} enCours={essai} onPress={imprimerEssai} />

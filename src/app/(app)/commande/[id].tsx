@@ -34,9 +34,13 @@ export default function DetailCommandeEcran() {
     [id],
   );
   const [proposerEtiquettes, setProposerEtiquettes] = useState(false);
+  // Commande créée au comptoir : une fois le ticket (et les étiquettes) sortis,
+  // on repart sur un formulaire vierge pour le client suivant.
+  const versNouvelleCommande = () => router.replace('/nouvelle-commande');
   const impression = useImpression(id, (type) => {
+    if (nouvelle === '1' && type === 'TICKET_DEPOT') { setProposerEtiquettes(true); return; }
+    if (nouvelle === '1' && type === 'ETIQUETTE_VETEMENT') { versNouvelleCommande(); return; }
     recharger();
-    if (nouvelle === '1' && type === 'TICKET_DEPOT') setProposerEtiquettes(true);
   });
 
   // Commande créée à l'instant : le ticket part tout de suite (une seule fois)
@@ -230,12 +234,12 @@ export default function DetailCommandeEcran() {
         visible={proposerEtiquettes}
         titre="Imprimer les étiquettes ?"
         sousTitre={`Une étiquette QR par vêtement (${actifs.length}), à attacher avant le traitement.`}
-        onFermer={() => setProposerEtiquettes(false)}
+        onFermer={() => { setProposerEtiquettes(false); versNouvelleCommande(); }}
       >
         <View style={{ gap: espaces.m }}>
           <Bouton titre={`Imprimer les ${actifs.length} étiquette${actifs.length > 1 ? 's' : ''}`} icone="pricetags-outline"
             onPress={() => { setProposerEtiquettes(false); impression.lancer('ETIQUETTE_VETEMENT'); }} />
-          <Bouton titre="Plus tard" variante="secondaire" onPress={() => setProposerEtiquettes(false)} />
+          <Bouton titre="Plus tard" variante="secondaire" onPress={() => { setProposerEtiquettes(false); versNouvelleCommande(); }} />
         </View>
       </FeuilleBas>
     </View>

@@ -9,15 +9,16 @@
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Bouton } from '@/components/ui';
 import { MessagesProvider } from '@/components/Messages';
 import { SessionProvider, useSession } from '@/session/SessionContext';
 import { couleurs, espaces } from '@/theme';
+
+const LOGO = require('../../assets/marque/logo-640.png');
 
 export default function Racine() {
   return (
@@ -56,35 +57,26 @@ function Navigation() {
 function EcranDemarrage() {
   const { etat, erreurDemarrage, reessayer } = useSession();
   return (
-    <LinearGradient colors={[couleurs.primaire, couleurs.primaireFonce]} style={[StyleSheet.absoluteFill, styles.demarrage]}>
-      <StatusBar style="light" />
-      <View style={styles.logo}>
-        <Ionicons name="shirt" size={46} color={couleurs.primaire} />
-      </View>
-      <Text style={styles.nom}>PRESSING SMART CI</Text>
-      <Text style={styles.slogan}>Chaque vêtement suivi, chaque client servi</Text>
+    <View style={[StyleSheet.absoluteFill, styles.demarrage]}>
+      <StatusBar style="dark" />
+      {/* Même logo et même fond que l'écran de lancement natif : transition invisible */}
+      <Image source={LOGO} style={styles.logo} resizeMode="contain" accessibilityLabel="Pressing Smart CI" />
       {etat === 'demarrage' ? (
-        <ActivityIndicator color="#FFFFFF" size="large" style={{ marginTop: espaces.xxl }} />
+        <ActivityIndicator color={couleurs.primaire} size="large" style={{ marginTop: espaces.xxl }} />
       ) : (
         <View style={styles.horsLigne}>
-          <Ionicons name="cloud-offline-outline" size={28} color="#FFFFFF" />
+          <Ionicons name="cloud-offline-outline" size={28} color={couleurs.texteDoux} />
           <Text style={styles.horsLigneTexte}>{erreurDemarrage}</Text>
-          <Bouton titre="Réessayer" icone="refresh" variante="secondaire" onPress={reessayer} style={{ alignSelf: 'stretch' }} />
+          <Bouton titre="Réessayer" icone="refresh" onPress={reessayer} style={{ alignSelf: 'stretch' }} />
         </View>
       )}
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  demarrage: { alignItems: 'center', justifyContent: 'center', padding: espaces.xl },
-  logo: {
-    width: 96, height: 96, borderRadius: 30, backgroundColor: '#FFFFFF',
-    alignItems: 'center', justifyContent: 'center', marginBottom: espaces.xl,
-    shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 10,
-  },
-  nom: { color: '#FFFFFF', fontSize: 24, fontWeight: '800', letterSpacing: 1 },
-  slogan: { color: 'rgba(255,255,255,0.8)', fontSize: 15, marginTop: espaces.s },
+  demarrage: { alignItems: 'center', justifyContent: 'center', padding: espaces.xl, backgroundColor: '#FFFFFF' },
+  logo: { width: 240, height: 188 },
   horsLigne: { marginTop: espaces.xxl, alignItems: 'center', gap: espaces.m, width: '100%', maxWidth: 360 },
-  horsLigneTexte: { color: '#FFFFFF', fontSize: 16, textAlign: 'center', lineHeight: 22 },
+  horsLigneTexte: { color: couleurs.texte, fontSize: 16, textAlign: 'center', lineHeight: 22 },
 });

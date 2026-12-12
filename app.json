@@ -12,13 +12,19 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0B5C8A",
+        "backgroundColor": "#003888",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "ci.pressingsmart.mobile"
+      "package": "ci.pressingsmart.mobile",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN",
+        "android.permission.BLUETOOTH_CONNECT"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -55,12 +61,22 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 160,
+          "imageWidth": 240,
           "resizeMode": "contain",
-          "backgroundColor": "#0B5C8A"
+          "backgroundColor": "#FFFFFF"
         }
       ]
     ],
-    "scheme": "pressingsmartci"
+    "scheme": "pressingsmartci",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "dc80887a-0670-4241-8a7c-f4e12496b90c"
+      }
+    }
   }
 }

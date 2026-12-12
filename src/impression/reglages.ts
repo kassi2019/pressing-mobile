@@ -14,9 +14,14 @@ import type { JeuCaracteres } from './escpos';
 
 const CLE = 'psc.imprimante';
 
+/** Débit d'envoi Bluetooth : LENT pour les imprimantes qui impriment des caractères parasites. */
+export type DebitImpression = 'NORMAL' | 'LENT';
+
 export type ConfigImprimante = {
   largeur: 58 | 80;
   accents: JeuCaracteres;
+  /** Absent dans les réglages enregistrés avant son ajout : NORMAL. */
+  debit?: DebitImpression;
 } & (
   | { connexion: 'WIFI'; hote: string; port: number }
   | { connexion: 'BLUETOOTH'; appareilId: string; appareilNom: string }

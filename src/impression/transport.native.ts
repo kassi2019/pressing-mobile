@@ -18,7 +18,7 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import type { BleManager } from 'react-native-ble-plx';
-import type { ConfigImprimante } from './reglages';
+import type { ConfigImprimante, DebitImpression } from './reglages';
 
 export class ErreurImpression extends Error {}
 
@@ -53,7 +53,7 @@ const pause = (ms: number) => new Promise((fin) => setTimeout(fin, ms));
 export async function envoyer(config: ConfigImprimante, octets: Uint8Array) {
   verifierApplication();
   if (config.connexion === 'WIFI') return envoyerWifi(config.hote, config.port, octets);
-  return envoyerBluetooth(config.appareilId, octets);
+  return envoyerBluetooth(config.appareilId, octets, config.debit ?? 'NORMAL');
 }
 
 // =============================================================== Wi-Fi
@@ -190,12 +190,35 @@ async function caracteristiqueEcriture(m: BleManager, id: string) {
   return choisie;
 }
 
-async function envoyerBluetooth(id: string, octets: Uint8Array) {
-  const m = await bluetooth();
-  await autorisationsBluetooth();
-  await bluetoothPret(m);
-  await m.stopDeviceScan().catch(() => {});
+/**
+ * Liaison gardée ouverte entre deux impressions : le ticket puis les étiquettes
+ * partent sans refaire connexion + découverte des services (plusieurs secondes).
+ * Elle est libérée après une minute sans impression, pour que l'imprimante
+ * reste disponible pour un autre téléphone.
+ */
+interface Liaison {
+  id: string;
+  service: string;
+  caracteristique: string;
+  avecReponse: boolean;
+  mtu: number;
+}
+let liaison: Liaison | null = null;
+let minuteurInactivite: ReturnType<typeof setTimeout> | null = null;
+const INACTIVITE_MS = 60000;
 
+function oublierLiaison(m: BleManager, deconnecter: boolean) {
+  const id = liaison?.id;
+  liaison = null;
+  if (minuteurInactivite) clearTimeout(minuteurInactivite);
+  minuteurInactivite = null;
+  if (deconnecter && id) m.cancelDeviceConnection(id).catch(() => {});
+}
+
+async function ouvrirLiaison(m: BleManager, id: string): Promise<Liaison> {
+  if (liaison?.id === id && (await m.isDeviceConnected(id).catch(() => false))) return liaison;
+  oublierLiaison(m, true);
+  await m.stopDeviceScan().catch(() => {});
   let appareil;
   try {
     if (await m.isDeviceConnected(id)) await m.cancelDeviceConnection(id).catch(() => {});
@@ -206,25 +229,70 @@ async function envoyerBluetooth(id: string, octets: Uint8Array) {
   try {
     await m.discoverAllServicesAndCharacteristicsForDevice(id);
     const c = await caracteristiqueEcriture(m, id);
-    // Morceaux à la taille négociée (au moins 20 octets, au plus 180)
-    const taille = Math.max(20, Math.min(180, (appareil.mtu || 23) - 3));
-    for (let i = 0; i < octets.length; i += taille) {
-      const morceau = base64(octets.subarray(i, i + taille));
-      if (c.isWritableWithResponse) {
-        // Avec accusé de réception : l'imprimante règle elle-même le débit
-        await m.writeCharacteristicWithResponseForDevice(id, c.serviceUUID, c.uuid, morceau);
-      } else {
-        await m.writeCharacteristicWithoutResponseForDevice(id, c.serviceUUID, c.uuid, morceau);
-        await pause(20); // laisser la mémoire de l'imprimante se vider
-      }
-    }
-    await pause(500); // les derniers octets arrivent avant la déconnexion
+    liaison = { id, service: c.serviceUUID, caracteristique: c.uuid, avecReponse: c.isWritableWithResponse, mtu: appareil.mtu || 23 };
   } catch (e) {
+    m.cancelDeviceConnection(id).catch(() => {});
+    throw e;
+  }
+  const abonnement = m.onDeviceDisconnected(id, () => {
+    abonnement.remove();
+    if (liaison?.id === id) oublierLiaison(m, false);
+  });
+  return liaison;
+}
+
+/**
+ * Débit d'envoi. Les imprimantes Bluetooth ont une petite mémoire : si les
+ * données arrivent plus vite qu'elles ne s'impriment, elle déborde et le
+ * ticket sort avec des blocs de caractères parasites. On envoie donc par
+ * petits morceaux, à un débit plafonné.
+ *   NORMAL : morceaux de 100 octets, 4 Ko/s au plus (ticket ≈ 0,5 s)
+ *   LENT   : morceaux de 20 octets, 1 Ko/s (imprimantes d'entrée de gamme)
+ */
+const DEBITS: Record<DebitImpression, { morceau: number; octetsParSeconde: number }> = {
+  NORMAL: { morceau: 100, octetsParSeconde: 4000 },
+  LENT: { morceau: 20, octetsParSeconde: 1000 },
+};
+
+async function ecrire(m: BleManager, l: Liaison, octets: Uint8Array, debit: DebitImpression) {
+  const { morceau, octetsParSeconde } = DEBITS[debit];
+  const taille = Math.max(20, Math.min(morceau, l.mtu - 3));
+  const debut = Date.now();
+  for (let i = 0; i < octets.length; i += taille) {
+    const donnees = base64(octets.subarray(i, i + taille));
+    if (l.avecReponse) await m.writeCharacteristicWithResponseForDevice(l.id, l.service, l.caracteristique, donnees);
+    else await m.writeCharacteristicWithoutResponseForDevice(l.id, l.service, l.caracteristique, donnees);
+    // En avance sur le débit autorisé : on attend que l'imprimante rattrape
+    const envoyes = Math.min(octets.length, i + taille);
+    const attente = (envoyes / octetsParSeconde) * 1000 - (Date.now() - debut);
+    if (attente > 0) await pause(attente);
+  }
+}
+
+async function envoyerBluetooth(id: string, octets: Uint8Array, debit: DebitImpression) {
+  const m = await bluetooth();
+  await autorisationsBluetooth();
+  await bluetoothPret(m);
+  if (minuteurInactivite) clearTimeout(minuteurInactivite);
+
+  let l = await ouvrirLiaison(m, id);
+  try {
+    try {
+      await ecrire(m, l, octets.subarray(0, 20), debit);
+    } catch {
+      // Liaison gardée devenue inutilisable (imprimante éteinte puis rallumée…) :
+      // rien n'est sorti, on se reconnecte et on recommence depuis le début.
+      oublierLiaison(m, true);
+      l = await ouvrirLiaison(m, id);
+      await ecrire(m, l, octets.subarray(0, 20), debit);
+    }
+    await ecrire(m, l, octets.subarray(20), debit);
+  } catch (e) {
+    oublierLiaison(m, true);
     if (e instanceof ErreurImpression) throw e;
     throw new ErreurImpression('La liaison Bluetooth a été coupée pendant l’envoi. Rapprochez le téléphone et réessayez.');
-  } finally {
-    await m.cancelDeviceConnection(id).catch(() => {});
   }
+  minuteurInactivite = setTimeout(() => oublierLiaison(m, true), INACTIVITE_MS);
 }
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';

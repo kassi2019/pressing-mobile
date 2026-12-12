@@ -13,15 +13,17 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance,
+  Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { adresseParDefaut, changerAdresseServeur, lireAdresseServeur, messageErreur, testerServeur } from '@/api/client';
+import { adresseDeveloppement, adresseParDefaut, changerAdresseServeur, lireAdresseServeur, messageErreur, testerServeur } from '@/api/client';
 import { FeuilleBas } from '@/components/FeuilleBas';
 import { Bouton, Champ } from '@/components/ui';
 import { useSession } from '@/session/SessionContext';
 import { CLES, lire } from '@/session/stockage';
 import { couleurs, espaces, ombre, rayons, textes } from '@/theme';
+
+const ICONE = require('../../assets/marque/icone-256.png');
 
 export default function Connexion() {
   const { connecter } = useSession();
@@ -62,9 +64,8 @@ export default function Connexion() {
           <View style={styles.cercleDeco1} />
           <View style={styles.cercleDeco2} />
           <View style={styles.logo}>
-            <Ionicons name="shirt" size={40} color={couleurs.primaire} />
+            <Image source={ICONE} style={styles.logoImage} accessibilityLabel="Pressing Smart CI" />
           </View>
-          <Text style={styles.marque}>PRESSING SMART CI</Text>
           <Text style={styles.slogan}>Espace du personnel</Text>
         </LinearGradient>
 
@@ -156,7 +157,7 @@ function ReglageServeur({ visible, onFermer }: { visible: boolean; onFermer: () 
   }
 
   return (
-    <FeuilleBas visible={visible} titre="Adresse du serveur" sousTitre="Ordinateur ou serveur où tourne l’API PRESSING SMART CI." onFermer={onFermer}>
+    <FeuilleBas visible={visible} titre="Adresse du serveur" sousTitre="Serveur en ligne par défaut : pressing.easymanagement.tech" onFermer={onFermer}>
       <Champ
         libelle="Adresse"
         icone="globe-outline"
@@ -170,18 +171,29 @@ function ReglageServeur({ visible, onFermer }: { visible: boolean; onFermer: () 
       {etat === 'ok' && <Text style={[styles.test, { color: couleurs.succes }]}>✓ Serveur joint avec succès</Text>}
       {etat === 'ko' && (
         <Text style={[styles.test, { color: couleurs.danger }]}>
-          Serveur injoignable. Le téléphone et l’ordinateur doivent être sur le même Wi-Fi, et l’API démarrée.
+          Serveur injoignable. Vérifiez la connexion Internet du téléphone et l’adresse saisie.
+          {__DEV__ ? ' (Ordinateur de développement : même Wi-Fi, API démarrée.)' : ''}
         </Text>
       )}
       <View style={{ flexDirection: 'row', gap: espaces.m }}>
         <Bouton
-          titre="Par défaut"
+          titre="Serveur en ligne"
+          icone="cloud-outline"
           variante="secondaire"
           onPress={() => { setAdresse(adresseParDefaut()); setEtat(''); }}
-          style={{ flex: 1 }}
+          style={{ flex: 1.2 }}
         />
-        <Bouton titre="Enregistrer" icone="checkmark" onPress={enregistrer} enCours={etat === 'test'} style={{ flex: 1.4 }} />
+        <Bouton titre="Enregistrer" icone="checkmark" onPress={enregistrer} enCours={etat === 'test'} style={{ flex: 1 }} />
       </View>
+      {__DEV__ && (
+        <Bouton
+          titre="Ordinateur de développement"
+          icone="laptop-outline"
+          variante="fantome"
+          onPress={() => { setAdresse(adresseDeveloppement()); setEtat(''); }}
+          style={{ marginTop: espaces.s }}
+        />
+      )}
     </FeuilleBas>
   );
 }
@@ -191,11 +203,11 @@ const styles = StyleSheet.create({
   cercleDeco1: { position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(255,255,255,0.06)', top: -80, right: -70 },
   cercleDeco2: { position: 'absolute', width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(20,163,154,0.18)', bottom: -60, left: -40 },
   logo: {
-    width: 84, height: 84, borderRadius: 26, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8,
+    width: 120, height: 120, borderRadius: 30, backgroundColor: '#FFFFFF', padding: 4,
+    shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8,
   },
-  marque: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', letterSpacing: 1, marginTop: espaces.l },
-  slogan: { color: 'rgba(255,255,255,0.8)', fontSize: 15, marginTop: 4 },
+  logoImage: { width: '100%', height: '100%', borderRadius: 26 },
+  slogan: { color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: '600', marginTop: espaces.l },
   enveloppe: { marginTop: -44, paddingHorizontal: espaces.l, alignItems: 'center' },
   carte: {
     backgroundColor: couleurs.surface, borderRadius: rayons.grand + 4,

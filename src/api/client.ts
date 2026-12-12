@@ -15,8 +15,9 @@
  *   3. renouvellement impossible : la session est fermée (retour à la connexion).
  *
  * Adresse du serveur : celle saisie dans « Serveur » sur l'écran de connexion,
- * sinon EXPO_PUBLIC_API_URL, sinon, en développement, l'ordinateur qui fait
- * tourner Expo (même Wi-Fi) sur le port 3010.
+ * sinon EXPO_PUBLIC_API_URL, sinon le serveur en ligne (ADRESSE_PRODUCTION).
+ * En développement, « Serveur » propose aussi l'ordinateur qui fait tourner
+ * Expo (même Wi-Fi, port 3010).
  * =============================================================================
  */
 import Constants from 'expo-constants';
@@ -41,11 +42,18 @@ export class ErreurApi extends Error {
 let adresseServeur = '';
 
 /** Adresse proposée par défaut (sans saisie de l'utilisateur). */
+/** API en production (VPS, HTTPS). */
+export const ADRESSE_PRODUCTION = 'https://pressing.easymanagement.tech/api';
+
 export function adresseParDefaut() {
   const env = process.env.EXPO_PUBLIC_API_URL;
-  if (env) return env.replace(/\/+$/, '');
+  return env ? env.replace(/\/+$/, '') : ADRESSE_PRODUCTION;
+}
+
+/** API de l'ordinateur de développement (celui qui fait tourner Expo), port 3010. */
+export function adresseDeveloppement() {
   if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.protocol}//${window.location.hostname}:3010/api`;
-  // « 192.168.1.20:8081 » : adresse de l'ordinateur de développement vue par le téléphone
+  // « 192.168.1.20:8081 » : adresse de l'ordinateur vue par le téléphone
   const hote = Constants.expoConfig?.hostUri?.split(':')[0];
   return `http://${hote || 'localhost'}:3010/api`;
 }
