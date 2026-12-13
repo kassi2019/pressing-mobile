@@ -5,8 +5,7 @@
  * Client (téléphone masqué), statut, dates, avancement des vêtements (barre
  * « x / y prêts »), montants et paiements, historique de production.
  * Toucher un vêtement ouvre sa fiche. « Remettre au client » ouvre le
- * retrait (encaissement du solde compris) ; au retour (paramètre recu),
- * le reçu de retrait part à l'impression.
+ * retrait (encaissement du solde compris).
  * Impression directe sur l'imprimante du téléphone (Wi-Fi ou Bluetooth) :
  * ticket de dépôt, étiquettes, reçus de paiement et de retrait.
  * =============================================================================
@@ -29,8 +28,7 @@ import { useDonnees } from '@/utils/useDonnees';
 
 export default function DetailCommandeEcran() {
   // nouvelle=1 : commande qui vient d'être créée sur le téléphone
-  // recu=<retraitId> : retour de l'écran de retrait, le reçu part à l'impression
-  const { id, nouvelle, recu } = useLocalSearchParams<{ id: string; nouvelle?: string; recu?: string }>();
+  const { id, nouvelle } = useLocalSearchParams<{ id: string; nouvelle?: string }>();
   const router = useRouter();
   const { peut, circuitSimple } = useSession();
   const { donnees: c, erreur, chargement, actualisation, actualiser, recharger } = useDonnees(
@@ -54,14 +52,6 @@ export default function DetailCommandeEcran() {
     ticketLance.current = true;
     impression.lancer('TICKET_DEPOT');
   }, [nouvelle, c, impression]);
-
-  // Retrait confirmé à l'instant : le reçu part tout de suite (une seule fois)
-  const recuLance = useRef(false);
-  useEffect(() => {
-    if (!recu || !c || recuLance.current) return;
-    recuLance.current = true;
-    impression.lancer('RECU_RETRAIT', Number(recu));
-  }, [recu, c, impression]);
 
   if (chargement) return <><EnTete titre="Commande" retour /><Chargement /></>;
   if (!c) return <><EnTete titre="Commande" retour /><MessageErreur texte={erreur} onReessayer={actualiser} /></>;

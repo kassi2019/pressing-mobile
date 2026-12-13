@@ -14,7 +14,9 @@
  *   3. Personne qui récupère, si ce n'est pas le client.
  * POST /commandes/:id/retrait — même règles que le web, revérifiées par le
  * serveur. La clé d'idempotence évite une double remise (double appui,
- * coupure réseau). Ensuite : retour au détail, qui imprime le reçu.
+ * coupure réseau). Ensuite : retour au détail de la commande. Aucun reçu
+ * n'est imprimé d'office (seul le ticket de dépôt l'est) ; le reçu de
+ * retrait reste imprimable depuis le détail, section « Retraits ».
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -131,8 +133,7 @@ export default function RetraitEcran() {
       const r = await api.envoyer<{ retraitId: number }>('POST', `/commandes/${c.id}/retrait`, corps, { 'Idempotency-Key': cle.current });
       cle.current = nouvelleCle();
       message.succes(r.message || 'Vêtements remis au client');
-      // Retour au détail, qui imprime le reçu de retrait
-      router.replace({ pathname: '/commande/[id]', params: { id: String(c.id), recu: String(r.data.retraitId) } });
+      router.replace(`/commande/${c.id}`);
     } catch (e) {
       message.erreur(messageErreur(e));
       // Solde ou vêtements changés entre-temps : on recharge
