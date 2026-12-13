@@ -27,6 +27,7 @@ export default function EspaceConnecte() {
         <Stack.Screen name="(onglets)" />
         <Stack.Screen name="vetement/[id]" />
         <Stack.Screen name="commande/[id]" />
+        <Stack.Screen name="retrait/[id]" />
         <Stack.Screen name="scanner" options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom' }} />
         <Stack.Screen name="imprimante" />
         <Stack.Screen name="nouvelle-commande" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />

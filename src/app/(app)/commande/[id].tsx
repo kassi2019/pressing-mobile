@@ -4,8 +4,9 @@
  * =============================================================================
  * Client (téléphone masqué), statut, dates, avancement des vêtements (barre
  * « x / y prêts »), montants et paiements, historique de production.
- * Toucher un vêtement ouvre sa fiche. L'encaissement et le retrait se font
- * au comptoir sur l'application web.
+ * Toucher un vêtement ouvre sa fiche. « Remettre au client » ouvre le
+ * retrait (encaissement du solde compris) ; au retour (paramètre recu),
+ * le reçu de retrait part à l'impression.
  * Impression directe sur l'imprimante du téléphone (Wi-Fi ou Bluetooth) :
  * ticket de dépôt, étiquettes, reçus de paiement et de retrait.
  * =============================================================================
@@ -20,6 +21,7 @@ import { EnTete } from '@/components/EnTete';
 import { FeuilleBas } from '@/components/FeuilleBas';
 import { Historique } from '@/components/Historique';
 import { useImpression } from '@/impression/useImpression';
+import { useSession } from '@/session/SessionContext';
 import { BadgeStatut, Bouton, Carte, Chargement, Etiquette, Ligne, MessageErreur, Section, Touchable } from '@/components/ui';
 import { couleurs, espaces, rayons, textes } from '@/theme';
 import { date, dateHeure, enRetard, LIBELLES_MOYEN, montant, nomPersonne, STATUTS_RECLAMATION } from '@/utils/format';
@@ -27,8 +29,10 @@ import { useDonnees } from '@/utils/useDonnees';
 
 export default function DetailCommandeEcran() {
   // nouvelle=1 : commande qui vient d'être créée sur le téléphone
-  const { id, nouvelle } = useLocalSearchParams<{ id: string; nouvelle?: string }>();
+  // recu=<retraitId> : retour de l'écran de retrait, le reçu part à l'impression
+  const { id, nouvelle, recu } = useLocalSearchParams<{ id: string; nouvelle?: string; recu?: string }>();
   const router = useRouter();
+  const { peut, circuitSimple } = useSession();
   const { donnees: c, erreur, chargement, actualisation, actualiser, recharger } = useDonnees(
     () => api.get<DetailCommande>(`/commandes/${id}`),
     [id],
@@ -51,6 +55,14 @@ export default function DetailCommandeEcran() {
     impression.lancer('TICKET_DEPOT');
   }, [nouvelle, c, impression]);
 
+  // Retrait confirmé à l'instant : le reçu part tout de suite (une seule fois)
+  const recuLance = useRef(false);
+  useEffect(() => {
+    if (!recu || !c || recuLance.current) return;
+    recuLance.current = true;
+    impression.lancer('RECU_RETRAIT', Number(recu));
+  }, [recu, c, impression]);
+
   if (chargement) return <><EnTete titre="Commande" retour /><Chargement /></>;
   if (!c) return <><EnTete titre="Commande" retour /><MessageErreur texte={erreur} onReessayer={actualiser} /></>;
 
@@ -59,6 +71,9 @@ export default function DetailCommandeEcran() {
   const progression = actifs.length ? prets / actifs.length : 0;
   const retard = enRetard(c.retraitPrevuLe) && ['RECEIVED', 'IN_PROGRESS'].includes(c.statut);
   const solde = Number(c.solde);
+  // Remise possible : circuit simple = tout vêtement non remis ; complet = vêtements prêts
+  const remettables = c.vetements.filter((v) => (circuitSimple ? !['DELIVERED', 'CANCELLED'].includes(v.statut) : v.statut === 'READY')).length;
+  const peutRemettre = c.statut !== 'CANCELLED' && remettables > 0 && peut('retraits.confirmer');
 
   return (
     <View style={{ flex: 1 }}>
@@ -97,6 +112,16 @@ export default function DetailCommandeEcran() {
           </View>
           {!!c.observations && <Text style={styles.observation}>« {c.observations} »</Text>}
         </Carte>
+
+        {/* ------------------------------------------------ Remise au client */}
+        {peutRemettre && (
+          <Bouton
+            titre={`Remettre au client (${remettables})${solde > 0 ? ` · ${montant(solde)} à payer` : ''}`}
+            icone="bag-check-outline"
+            onPress={() => router.push(`/retrait/${c.id}`)}
+            style={{ marginTop: espaces.l }}
+          />
+        )}
 
         {/* ------------------------------------------------ Impression */}
         <Section titre="Imprimer">

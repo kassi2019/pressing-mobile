@@ -46,8 +46,9 @@ export default function FicheVetementEcran() {
   const parScan = scan === '1';
   const router = useRouter();
   const message = useMessages();
-  const { peut } = useSession();
-  const peutModifier = peut('production.modifier');
+  const { peut, circuitSimple } = useSession();
+  // Circuit simple : pas d'atelier, le statut ne s'avance pas (refusé par le serveur)
+  const peutModifier = peut('production.modifier') && !circuitSimple;
   // Mêmes droits que le serveur (POST /vetements/:id/photos)
   const peutPhotographier = ['commandes.creer', 'commandes.modifier', 'production.modifier'].some(peut);
 

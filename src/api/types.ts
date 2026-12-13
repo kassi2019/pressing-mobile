@@ -12,7 +12,7 @@ export interface Utilisateur {
   email: string | null;
   telephone: string | null;
   doitChangerMdp: boolean;
-  pressing: { id: number; code: string; nom: string; statut: string; logoUrl: string | null } | null;
+  pressing: { id: number; code: string; nom: string; statut: string; logoUrl: string | null; modeCircuit?: 'SIMPLE' | 'COMPLET' } | null;
   roles: { code: string; libelle: string }[];
   permissions: string[];
   agences: { id: number; code: string; nom: string }[];
@@ -37,6 +37,8 @@ export interface TableauDeBord {
     vetementsEnProduction: number;
     commandesPretes: number;
     commandesEnRetard: number;
+    /** Commandes non encore retirées (circuit simple) */
+    commandesEnAttente?: number;
     totalEncaisse: number;
   };
   encaissementsParMoyen: Record<string, number>;
@@ -149,6 +151,8 @@ export interface DetailCommande {
   montantPaye: Montant;
   solde: Montant;
   agence: { id: number; nom: string };
+  /** Réglages du pressing utiles à l'écran (retrait partiel autorisé ou non) */
+  pressing?: { retraitPartielAutorise: boolean };
   client: { id: number; nomComplet: string; telephone: string; telephoneMasque: string };
   vetements: {
     id: number;

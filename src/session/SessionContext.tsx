@@ -4,13 +4,19 @@
  * =============================================================================
  *     const { utilisateur, peut, connecter, deconnecter } = useSession();
  *     if (peut('production.modifier')) …
+ *     if (circuitSimple) …   // pressing en circuit SIMPLE : dépôt → retrait, sans atelier
  *
  * Au démarrage : si un jeton de renouvellement est enregistré, la session est
  * rouverte sans redemander le mot de passe (7 jours, comme sur le web).
  * Sans réseau au démarrage, on ne déconnecte pas : un bouton « Réessayer »
  * est proposé.
+ *
+ * Le profil (droits, agences, circuit du pressing) est relu quand
+ * l'application revient au premier plan : un changement fait sur le web
+ * (ex. circuit SIMPLE / COMPLET) s'applique sans redémarrer.
  * =============================================================================
  */
+import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   api, brancherSession, chargerAdresseServeur, ErreurApi, jetonEnregistre, memoriserJetons, messageErreur, renouveler,
@@ -25,6 +31,8 @@ interface ValeurSession {
   erreurDemarrage: string;
   utilisateur: Utilisateur | null;
   peut: (code: string) => boolean;
+  /** Pressing en circuit SIMPLE (dépôt → retrait) : pas d'atelier */
+  circuitSimple: boolean;
   connecter: (matricule: string, motDePasse: string) => Promise<void>;
   deconnecter: () => Promise<void>;
   actualiser: () => Promise<void>;
@@ -93,6 +101,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUtilisateur(session.utilisateur);
   }, []);
 
+  // Retour au premier plan : profil relu (droits, circuit du pressing)
+  const connecte = !!utilisateur;
+  useEffect(() => {
+    if (!connecte) return;
+    const abonnement = AppState.addEventListener('change', (etatApp) => {
+      if (etatApp !== 'active') return;
+      api.get<Utilisateur>('/auth/moi').then(setUtilisateur).catch(() => {
+        // hors ligne : on garde le profil connu
+      });
+    });
+    return () => abonnement.remove();
+  }, [connecte]);
+
   const deconnecter = useCallback(async () => {
     const jeton = await jetonEnregistre();
     try {
@@ -114,6 +135,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       erreurDemarrage,
       utilisateur,
       peut: (code) => !!utilisateur?.permissions.includes(code),
+      circuitSimple: utilisateur?.pressing?.modeCircuit === 'SIMPLE',
       connecter,
       deconnecter,
       actualiser,

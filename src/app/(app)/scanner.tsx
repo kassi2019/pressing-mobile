@@ -7,7 +7,8 @@
  *   QR commande → détail de la commande ;
  * - le QR ne contient qu'un jeton opaque : c'est l'API qui vérifie les droits
  *   (pressing, agence) avant de répondre (cahier §4.2, tests T03 à T05) ;
- * - « Saisir un code » : saisie manuelle quand l'étiquette est abîmée.
+ * - « Saisir un code » : saisie manuelle quand l'étiquette est abîmée —
+ *   code vêtement ou numéro de commande (ticket).
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -25,6 +26,7 @@ import { Bouton, Champ } from '@/components/ui';
 import { useSession } from '@/session/SessionContext';
 import { couleurs, espaces, rayons } from '@/theme';
 import { jetonDepuisScan } from '@/utils/format';
+import { chercherCode } from '@/utils/rechercheCode';
 
 const TAILLE_CADRE = 250;
 
@@ -115,10 +117,17 @@ export default function Scanner() {
     verrou.current = true;
     setEtat({ type: 'recherche' });
     try {
-      const v = await api.get<{ id: number; code: string }>(`/vetements/code/${encodeURIComponent(texte.toUpperCase())}`);
+      const r = await chercherCode(texte);
       setCode('');
-      setEtat({ type: 'trouve', titre: `Vêtement ${v.code}`, detail: 'Ouverture de la fiche…' });
-      setTimeout(() => router.replace(`/vetement/${v.id}`), 350);
+      if (r.type === 'vetement') {
+        setEtat({ type: 'trouve', titre: `Vêtement ${r.code}`, detail: 'Ouverture de la fiche…' });
+        setTimeout(() => router.replace(`/vetement/${r.id}`), 350);
+      } else if (r.type === 'commande') {
+        setEtat({ type: 'trouve', titre: `Commande ${r.numero}`, detail: 'Ouverture de la commande…' });
+        setTimeout(() => router.replace(`/commande/${r.id}`), 350);
+      } else {
+        router.replace({ pathname: '/commandes', params: { recherche: r.recherche } });
+      }
     } catch (e) {
       setEtat({ type: 'erreur', texte: messageErreur(e) });
       verrou.current = false;
@@ -261,20 +270,20 @@ function SaisieCode({ visible, code, setCode, onValider, onFermer }: {
   visible: boolean; code: string; setCode: (t: string) => void; onValider: () => void; onFermer: () => void;
 }) {
   return (
-    <FeuilleBas visible={visible} titre="Saisir un code" sousTitre="Code imprimé sous le QR de l’étiquette du vêtement." onFermer={onFermer}>
+    <FeuilleBas visible={visible} titre="Saisir un code" sousTitre="N° de commande du ticket, ou code imprimé sous le QR de l’étiquette." onFermer={onFermer}>
       <Champ
-        libelle="Code du vêtement"
+        libelle="N° de commande ou code vêtement"
         icone="pricetag-outline"
         value={code}
         onChangeText={(t) => setCode(t.toUpperCase())}
-        placeholder="ex. MAR26-000125-01"
+        placeholder="ex. 125 ou MAR26-000125-01"
         autoCapitalize="characters"
         autoCorrect={false}
         autoFocus
         returnKeyType="go"
         onSubmitEditing={onValider}
       />
-      <Bouton titre="Ouvrir la fiche" icone="arrow-forward" onPress={onValider} desactive={!code.trim()} />
+      <Bouton titre="Ouvrir" icone="arrow-forward" onPress={onValider} desactive={!code.trim()} />
     </FeuilleBas>
   );
 }

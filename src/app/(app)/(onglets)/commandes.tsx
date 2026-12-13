@@ -8,7 +8,7 @@
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { api, messageErreur } from '@/api/client';
@@ -32,9 +32,19 @@ const FILTRES = [
 export default function Commandes() {
   const router = useRouter();
   const message = useMessages();
-  const { peut } = useSession();
-  const [saisie, setSaisie] = useState('');
-  const [recherche, setRecherche] = useState('');
+  const { peut, circuitSimple } = useSession();
+  // Recherche transmise par la saisie d'un code (accueil, scanner)
+  const params = useLocalSearchParams<{ recherche?: string }>();
+  const [saisie, setSaisie] = useState(params.recherche ?? '');
+  const [recherche, setRecherche] = useState(params.recherche ?? '');
+  // Nouvelle recherche reçue alors que l'onglet est déjà ouvert : appliquée au rendu
+  const [rechercheRecue, setRechercheRecue] = useState(params.recherche);
+  if (params.recherche !== rechercheRecue) {
+    setRechercheRecue(params.recherche);
+    if (params.recherche) { setSaisie(params.recherche); setRecherche(params.recherche); }
+  }
+  // Circuit simple : pas de vêtements « prêts », le filtre ne servirait à rien
+  const filtres = FILTRES.filter((f) => !(circuitSimple && f.code === 'A_RETIRER'));
   const [filtre, setFiltre] = useState('EN_COURS');
   const [suite, setSuite] = useState<{ page: number; elements: ElementCommande[] } | null>(null);
   const [chargementSuite, setChargementSuite] = useState(false);
@@ -109,7 +119,7 @@ export default function Commandes() {
 
       {!recherche && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtres} style={styles.barreFixe}>
-          {FILTRES.map((f) => {
+          {filtres.map((f) => {
             const actif = filtre === f.code;
             return (
               <Pressable key={f.code} onPress={() => setFiltre(f.code)} style={[styles.filtre, actif && styles.filtreActif]}

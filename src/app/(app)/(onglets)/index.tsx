@@ -6,7 +6,7 @@
  * - grand bouton « Scanner » et saisie manuelle d'un code vêtement ;
  * - avec « tableau_de_bord.voir » : chiffres du jour, vêtements bloqués et
  *   commandes urgentes (express ou retrait dépassé).
- * Tirer vers le bas pour actualiser.
+ * Tirer vers le bas pour actualiser (chiffres et profil : droits, circuit).
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -24,6 +24,7 @@ import { useSession } from '@/session/SessionContext';
 import { couleurs, espaces, ombre, rayons, textes } from '@/theme';
 import { date, depuis, enRetard, initiales, montant } from '@/utils/format';
 import { useDonnees } from '@/utils/useDonnees';
+import { chercherCode } from '@/utils/rechercheCode';
 
 function salutation() {
   const h = new Date().getUTCHours(); // Abidjan = UTC
@@ -31,7 +32,7 @@ function salutation() {
 }
 
 export default function Accueil() {
-  const { utilisateur, peut } = useSession();
+  const { utilisateur, peut, circuitSimple, actualiser: actualiserProfil } = useSession();
   const router = useRouter();
   const message = useMessages();
   const marges = useSafeAreaInsets();
@@ -48,15 +49,20 @@ export default function Accueil() {
     [agenceId, voitTableau],
   );
 
-  /** Saisie manuelle : code vêtement (MAR26-000125-01) → fiche du vêtement. */
+  /**
+   * Saisie manuelle : code vêtement (MAR26-000125-01) → fiche du vêtement ;
+   * numéro de commande (PSC-MAR-2026-000125 ou 125) → détail de la commande.
+   */
   async function ouvrirCode() {
     const texte = code.trim().toUpperCase();
     if (!texte || recherche) return;
     setRecherche(true);
     try {
-      const v = await api.get<{ id: number }>(`/vetements/code/${encodeURIComponent(texte)}`);
+      const r = await chercherCode(texte);
       setCode('');
-      router.push(`/vetement/${v.id}`);
+      if (r.type === 'vetement') router.push(`/vetement/${r.id}`);
+      else if (r.type === 'commande') router.push(`/commande/${r.id}`);
+      else router.push({ pathname: '/commandes', params: { recherche: r.recherche } });
     } catch (e) {
       message.erreur(messageErreur(e));
     } finally {
@@ -71,7 +77,7 @@ export default function Accueil() {
       <StatusBar style="light" />
       <ScrollView
         contentContainerStyle={{ paddingBottom: espaces.xxl }}
-        refreshControl={<RefreshControl refreshing={actualisation} onRefresh={actualiser} tintColor={couleurs.primaire} colors={[couleurs.primaire]} />}
+        refreshControl={<RefreshControl refreshing={actualisation} onRefresh={() => { actualiserProfil().catch(() => {}); actualiser(); }} tintColor={couleurs.primaire} colors={[couleurs.primaire]} />}
         keyboardShouldPersistTaps="handled"
       >
         {/* ------------------------------------------------ Bandeau */}
@@ -142,11 +148,11 @@ export default function Accueil() {
               <View style={styles.separateur} />
               <View style={styles.saisieCode}>
                 <Champ
-                  libelle="Ou saisir le code du vêtement"
+                  libelle="Ou saisir un n° de commande ou un code vêtement"
                   icone="pricetag-outline"
                   value={code}
                   onChangeText={(t) => setCode(t.toUpperCase())}
-                  placeholder="ex. MAR26-000125-01"
+                  placeholder="ex. 125 ou MAR26-000125-01"
                   autoCapitalize="characters"
                   autoCorrect={false}
                   returnKeyType="search"
@@ -171,9 +177,15 @@ export default function Accueil() {
             <Section titre="Aujourd’hui">
               {!!erreur && !donnees && <Text style={[textes.doux, { color: couleurs.danger }]}>{erreur}</Text>}
               <View style={styles.grille}>
-                <Tuile icone="bag-handle-outline" teinte="#4F46E5" libelle="Commandes du jour" valeur={c?.commandesDuJour} />
-                <Tuile icone="sync-outline" teinte={couleurs.primaire} libelle="En production" valeur={c?.vetementsEnProduction} suffixe="pièces" />
-                <Tuile icone="checkmark-done-outline" teinte={couleurs.succes} libelle="Prêtes à retirer" valeur={c?.commandesPretes} />
+                <Tuile icone="bag-handle-outline" teinte="#4F46E5" libelle={circuitSimple ? 'Dépôts du jour' : 'Commandes du jour'} valeur={c?.commandesDuJour} />
+                {circuitSimple ? (
+                  <Tuile icone="checkmark-done-outline" teinte={couleurs.succes} libelle="En attente de retrait" valeur={c?.commandesEnAttente} />
+                ) : (
+                  <>
+                    <Tuile icone="sync-outline" teinte={couleurs.primaire} libelle="En production" valeur={c?.vetementsEnProduction} suffixe="pièces" />
+                    <Tuile icone="checkmark-done-outline" teinte={couleurs.succes} libelle="Prêtes à retirer" valeur={c?.commandesPretes} />
+                  </>
+                )}
                 <Tuile
                   icone="time-outline"
                   teinte={c?.commandesEnRetard ? couleurs.danger : couleurs.texteDoux}

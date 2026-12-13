@@ -5,7 +5,8 @@
  *   Accueil · Atelier · [ SCANNER ] · Commandes · Profil
  * Le bouton central, rond et surélevé, ouvre le scanner plein écran.
  * Les onglets suivent les droits : sans « production.voir », pas d'Atelier ;
- * sans « commandes.voir », pas de Commandes.
+ * sans « commandes.voir », pas de Commandes. En circuit SIMPLE (dépôt →
+ * retrait), pas d'Atelier.
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -24,7 +25,7 @@ function icone(actif: NomIcone, inactif: NomIcone) {
 }
 
 export default function Onglets() {
-  const { peut } = useSession();
+  const { peut, circuitSimple } = useSession();
   const router = useRouter();
   const marges = useSafeAreaInsets();
   const peutScanner = peut('production.voir') || peut('commandes.voir');
@@ -44,7 +45,7 @@ export default function Onglets() {
       <Tabs.Screen name="index" options={{ title: 'Accueil', tabBarIcon: icone('home', 'home-outline') }} />
       <Tabs.Screen
         name="atelier"
-        options={{ title: 'Atelier', tabBarIcon: icone('color-wand', 'color-wand-outline'), href: peut('production.voir') ? undefined : null }}
+        options={{ title: 'Atelier', tabBarIcon: icone('color-wand', 'color-wand-outline'), href: peut('production.voir') && !circuitSimple ? undefined : null }}
       />
       <Tabs.Screen
         name="scan"
