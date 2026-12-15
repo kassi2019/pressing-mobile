@@ -16,7 +16,9 @@ import {
   Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { adresseDeveloppement, adresseParDefaut, changerAdresseServeur, lireAdresseServeur, messageErreur, testerServeur } from '@/api/client';
+import {
+  adresseDeveloppement, adresseParDefaut, changerAdresseServeur, lireAdresseServeur, lireMotifDeconnexion, messageErreur, testerServeur,
+} from '@/api/client';
 import { FeuilleBas } from '@/components/FeuilleBas';
 import { Bouton, Champ } from '@/components/ui';
 import { useSession } from '@/session/SessionContext';
@@ -30,7 +32,8 @@ export default function Connexion() {
   const marges = useSafeAreaInsets();
   const [matricule, setMatricule] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
-  const [erreur, setErreur] = useState('');
+  // Déconnexion forcée (ex. fin de la période d'essai) : le motif s'affiche d'emblée
+  const [erreur, setErreur] = useState(lireMotifDeconnexion);
   const [enCours, setEnCours] = useState(false);
   const [aideOuverte, setAideOuverte] = useState(false);
   const [serveurOuvert, setServeurOuvert] = useState(false);

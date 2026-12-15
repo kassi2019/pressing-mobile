@@ -15,6 +15,11 @@ export interface Utilisateur {
   pressing: { id: number; code: string; nom: string; statut: string; logoUrl: string | null; modeCircuit?: 'SIMPLE' | 'COMPLET' } | null;
   roles: { code: string; libelle: string }[];
   permissions: string[];
+  /** Menus affectés par le gérant (écran Utilisateurs du web) ; null = selon les rôles */
+  menus?: string[] | null;
+  /** Photo de profil présente ; photoVersion change à chaque nouvelle photo */
+  aPhoto?: boolean;
+  photoVersion?: number | null;
   agences: { id: number; code: string; nom: string }[];
   agenceIds: number[];
 }

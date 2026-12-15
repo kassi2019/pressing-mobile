@@ -5,6 +5,7 @@
  *     const { utilisateur, peut, connecter, deconnecter } = useSession();
  *     if (peut('production.modifier')) …
  *     if (circuitSimple) …   // pressing en circuit SIMPLE : dépôt → retrait, sans atelier
+ *     if (voitMenu('atelier')) …  // menus affectés par le gérant (web : Utilisateurs)
  *
  * Au démarrage : si un jeton de renouvellement est enregistré, la session est
  * rouverte sans redemander le mot de passe (7 jours, comme sur le web).
@@ -19,7 +20,7 @@
 import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  api, brancherSession, chargerAdresseServeur, ErreurApi, jetonEnregistre, memoriserJetons, messageErreur, renouveler,
+  api, brancherSession, chargerAdresseServeur, ErreurApi, jetonEnregistre, memoriserJetons, messageErreur, noterMotifDeconnexion, renouveler,
 } from '@/api/client';
 import type { Utilisateur } from '@/api/types';
 import { CLES, ecrire } from './stockage';
@@ -31,6 +32,15 @@ interface ValeurSession {
   erreurDemarrage: string;
   utilisateur: Utilisateur | null;
   peut: (code: string) => boolean;
+  /**
+   * Menu visible ? Si le gérant a choisi les menus de l'utilisateur (écran
+   * Utilisateurs du web), seuls ceux-là s'affichent ; sinon tout ce que les
+   * droits permettent. Codes : 'tableau-de-bord', 'reception', 'commandes',
+   * 'atelier', 'scanner', 'retraits'… (config/menu.js du web).
+   */
+  voitMenu: (code: string) => boolean;
+  /** Met à jour le profil affiché (réponse de l'API après une modification) */
+  majUtilisateur: (u: Utilisateur) => void;
   /** Pressing en circuit SIMPLE (dépôt → retrait) : pas d'atelier */
   circuitSimple: boolean;
   connecter: (matricule: string, motDePasse: string) => Promise<void>;
@@ -72,6 +82,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return;
       }
       await memoriserJetons(null, null);
+      noterMotifDeconnexion(e); // ex. période d'essai terminée : message sur l'écran de connexion
       setUtilisateur(null);
       setEtat('pret');
     }
@@ -135,6 +146,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       erreurDemarrage,
       utilisateur,
       peut: (code) => !!utilisateur?.permissions.includes(code),
+      voitMenu: (code) => !Array.isArray(utilisateur?.menus) || utilisateur.menus.includes(code),
+      majUtilisateur: setUtilisateur,
       circuitSimple: utilisateur?.pressing?.modeCircuit === 'SIMPLE',
       connecter,
       deconnecter,

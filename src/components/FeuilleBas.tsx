@@ -5,7 +5,8 @@
  *     <FeuilleBas visible={ouvert} titre="Bloquer le vêtement" onFermer={…}>
  *       …champs et boutons…
  *     </FeuilleBas>
- * Le fond s'assombrit en fondu ; toucher le fond ferme la feuille.
+ * Le fond s'assombrit en fondu. Toucher le fond NE ferme PAS la feuille (évite
+ * de perdre une saisie) : fermeture par la croix ou le bouton retour d'Android.
  * Le clavier ne cache pas les champs (KeyboardAvoidingView).
  * =============================================================================
  */
@@ -43,7 +44,8 @@ export function FeuilleBas({ visible, titre, sousTitre, onFermer, children }: {
   return (
     <Modal visible={monte} transparent animationType="none" onRequestClose={onFermer} statusBarTranslucent>
       <Animated.View style={[StyleSheet.absoluteFill, styles.voile, { opacity: anim }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onFermer} accessibilityLabel="Fermer" />
+        {/* Bloque les touchers derrière la feuille, sans la fermer */}
+        <Pressable style={StyleSheet.absoluteFill} accessible={false} />
       </Animated.View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.bas} pointerEvents="box-none">
         <Animated.View

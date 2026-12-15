@@ -116,7 +116,6 @@ function FeuilleClient({ visible, telephoneInitial, nomInitial, onFermer, onEnre
   visible: boolean; telephoneInitial: string; nomInitial: string;
   onFermer: () => void; onEnregistre: (c: ClientListe) => void;
 }) {
-  const message = useMessages();
   // Pré-rempli avec la recherche ; formulaire neuf à chaque ouverture (clé du composant)
   const [nom, setNom] = useState(nomInitial);
   const [tel, setTel] = useState(telephoneInitial);
@@ -124,6 +123,10 @@ function FeuilleClient({ visible, telephoneInitial, nomInitial, onFermer, onEnre
   const [doublon, setDoublon] = useState<ClientListe | null>(null);
   const [erreur, setErreur] = useState('');
   const [enCours, setEnCours] = useState(false);
+  // Client créé : la feuille reste ouverte sur la réussite ; c'est l'utilisateur
+  // qui la ferme, et le client est alors choisi pour la commande.
+  const [cree, setCree] = useState<ClientListe | null>(null);
+  const fermer = () => (cree ? onEnregistre(cree) : onFermer());
 
   async function enregistrer(ignorerDoublon = false) {
     setErreur('');
@@ -134,8 +137,8 @@ function FeuilleClient({ visible, telephoneInitial, nomInitial, onFermer, onEnre
         nomComplet: nom.trim(), telephone: tel.trim(), adresse: adresse.trim() || undefined,
         ...(ignorerDoublon ? { ignorerDoublon: true } : {}),
       });
-      message.succes(r.message || 'Client enregistré');
-      onEnregistre(r.data);
+      setDoublon(null);
+      setCree(r.data);
     } catch (e) {
       const existant = e instanceof ErreurApi && e.statut === 409 ? (e.donnees as { doublon?: ClientListe } | undefined)?.doublon : undefined;
       if (existant) setDoublon(existant);
@@ -146,8 +149,17 @@ function FeuilleClient({ visible, telephoneInitial, nomInitial, onFermer, onEnre
   }
 
   return (
-    <FeuilleBas visible={visible} titre={doublon ? 'Numéro déjà enregistré' : 'Nouveau client'} onFermer={onFermer}>
-      {doublon ? (
+    <FeuilleBas visible={visible} titre={cree ? 'Client créé' : doublon ? 'Numéro déjà enregistré' : 'Nouveau client'} onFermer={fermer}>
+      {cree ? (
+        <View style={{ gap: espaces.m }}>
+          <View style={styles.reussite}>
+            <Ionicons name="checkmark-circle" size={48} color={couleurs.succes} />
+            <Text style={[textes.corps, { fontWeight: '700', textAlign: 'center' }]}>{cree.nomComplet}</Text>
+            <Text style={textes.doux}>{telephone(cree.telephone)}</Text>
+          </View>
+          <Bouton titre="Fermer et continuer la commande" icone="arrow-forward" onPress={fermer} />
+        </View>
+      ) : doublon ? (
         <View style={{ gap: espaces.m }}>
           <View style={styles.doublon}>
             <Text style={[textes.corps, { fontWeight: '700' }]}>{doublon.nomComplet}</Text>
@@ -178,5 +190,6 @@ const styles = StyleSheet.create({
   saisie: { flex: 1, fontSize: 17, color: couleurs.texte, height: '100%' },
   client: { flexDirection: 'row', alignItems: 'center', gap: espaces.m },
   doublon: { backgroundColor: couleurs.alerteClair, borderRadius: rayons.petit, padding: espaces.m, gap: 2 },
+  reussite: { alignItems: 'center', gap: 4, paddingVertical: espaces.m },
   erreur: { color: couleurs.danger, fontWeight: '600', marginBottom: espaces.m },
 });

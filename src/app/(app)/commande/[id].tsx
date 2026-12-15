@@ -7,17 +7,18 @@
  * Toucher un vêtement ouvre sa fiche. « Remettre au client » ouvre le
  * retrait (encaissement du solde compris).
  * Impression directe sur l'imprimante du téléphone (Wi-Fi ou Bluetooth) :
- * ticket de dépôt, étiquettes, reçus de paiement et de retrait.
+ * ticket de dépôt, reçus de paiement et de retrait (plus d'étiquettes par
+ * vêtement). Commande créée au comptoir : une fois le ticket confirmé, retour
+ * direct au formulaire de nouvelle commande.
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '@/api/client';
 import type { DetailCommande } from '@/api/types';
 import { EnTete } from '@/components/EnTete';
-import { FeuilleBas } from '@/components/FeuilleBas';
 import { Historique } from '@/components/Historique';
 import { useImpression } from '@/impression/useImpression';
 import { useSession } from '@/session/SessionContext';
@@ -30,18 +31,15 @@ export default function DetailCommandeEcran() {
   // nouvelle=1 : commande qui vient d'être créée sur le téléphone
   const { id, nouvelle } = useLocalSearchParams<{ id: string; nouvelle?: string }>();
   const router = useRouter();
-  const { peut, circuitSimple } = useSession();
+  const { peut, voitMenu, circuitSimple } = useSession();
   const { donnees: c, erreur, chargement, actualisation, actualiser, recharger } = useDonnees(
     () => api.get<DetailCommande>(`/commandes/${id}`),
     [id],
   );
-  const [proposerEtiquettes, setProposerEtiquettes] = useState(false);
-  // Commande créée au comptoir : une fois le ticket (et les étiquettes) sortis,
-  // on repart sur un formulaire vierge pour le client suivant.
-  const versNouvelleCommande = () => router.replace('/nouvelle-commande');
+  // Commande créée au comptoir : une fois le ticket confirmé, on repart sur un
+  // formulaire vierge pour le client suivant.
   const impression = useImpression(id, (type) => {
-    if (nouvelle === '1' && type === 'TICKET_DEPOT') { setProposerEtiquettes(true); return; }
-    if (nouvelle === '1' && type === 'ETIQUETTE_VETEMENT') { versNouvelleCommande(); return; }
+    if (nouvelle === '1' && type === 'TICKET_DEPOT') { router.replace('/nouvelle-commande'); return; }
     recharger();
   });
 
@@ -63,7 +61,7 @@ export default function DetailCommandeEcran() {
   const solde = Number(c.solde);
   // Remise possible : circuit simple = tout vêtement non remis ; complet = vêtements prêts
   const remettables = c.vetements.filter((v) => (circuitSimple ? !['DELIVERED', 'CANCELLED'].includes(v.statut) : v.statut === 'READY')).length;
-  const peutRemettre = c.statut !== 'CANCELLED' && remettables > 0 && peut('retraits.confirmer');
+  const peutRemettre = c.statut !== 'CANCELLED' && remettables > 0 && peut('retraits.confirmer') && voitMenu('retraits');
 
   return (
     <View style={{ flex: 1 }}>
@@ -120,11 +118,6 @@ export default function DetailCommandeEcran() {
               titre={c.impressions?.TICKET_DEPOT ? 'Ticket (duplicata)' : 'Ticket de dépôt'}
               icone="receipt-outline" variante="secondaire" petit style={{ flex: 1 }}
               desactive={impression.occupe} onPress={() => impression.lancer('TICKET_DEPOT')}
-            />
-            <Bouton
-              titre={`Étiquettes (${actifs.length})`}
-              icone="pricetags-outline" variante="secondaire" petit style={{ flex: 1 }}
-              desactive={impression.occupe || !actifs.length} onPress={() => impression.lancer('ETIQUETTE_VETEMENT')}
             />
           </View>
         </Section>
@@ -245,18 +238,6 @@ export default function DetailCommandeEcran() {
       </ScrollView>
       {impression.feuille}
 
-      <FeuilleBas
-        visible={proposerEtiquettes}
-        titre="Imprimer les étiquettes ?"
-        sousTitre={`Une étiquette QR par vêtement (${actifs.length}), à attacher avant le traitement.`}
-        onFermer={() => { setProposerEtiquettes(false); versNouvelleCommande(); }}
-      >
-        <View style={{ gap: espaces.m }}>
-          <Bouton titre={`Imprimer les ${actifs.length} étiquette${actifs.length > 1 ? 's' : ''}`} icone="pricetags-outline"
-            onPress={() => { setProposerEtiquettes(false); impression.lancer('ETIQUETTE_VETEMENT'); }} />
-          <Bouton titre="Plus tard" variante="secondaire" onPress={() => { setProposerEtiquettes(false); versNouvelleCommande(); }} />
-        </View>
-      </FeuilleBas>
     </View>
   );
 }

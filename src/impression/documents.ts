@@ -33,7 +33,7 @@ interface CommandeImprimable {
   montantRemise: Montant;
   solde: Montant;
   jeton: string | null;
-  pressing: { nom: string; telephone: string | null; enteteTicket: string | null; piedTicket: string | null };
+  pressing: { nom: string; telephone: string | null; enteteTicket: string | null; piedTicket: string | null; conditionsTicket?: string | null };
   agence: { nom: string; telephone: string | null; adresse: string | null };
   client: { nomComplet: string; telephoneMasque: string };
   creePar: Personne;
@@ -129,6 +129,9 @@ function ticketDepot(t: TicketEscPos, d: DemandeImpression) {
   t.texte(`${actifs.length} pièce(s)`);
   t.texte(c.pressing.piedTicket || 'Conservez ce ticket pour le retrait. MERCI !');
   t.texte(`Reçu par ${c.creePar.matricule}${reimpression(d)}`);
+  // Conditions générales du pressing, à gauche, après un trait
+  const conditions = c.pressing.conditionsTicket?.trim();
+  if (conditions) t.gauche().separateur().texte(conditions);
   t.avancer(2).couper();
 }
 

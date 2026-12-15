@@ -25,14 +25,17 @@ export interface PhotoPrete {
 
 export class ErreurPhoto extends Error {}
 
-/** Ouvre l'appareil photo ou la galerie, puis compresse l'image choisie. */
-export async function prendrePhoto(source: 'camera' | 'galerie'): Promise<PhotoPrete | null> {
+/**
+ * Ouvre l'appareil photo ou la galerie, puis compresse l'image choisie.
+ * coteMax : plus grand côté en pixels (512 suffit pour une photo de profil).
+ */
+export async function prendrePhoto(source: 'camera' | 'galerie', coteMax = COTE_MAX): Promise<PhotoPrete | null> {
   if (source === 'camera' && Platform.OS !== 'web') {
     const droit = await ImagePicker.requestCameraPermissionsAsync();
     if (!droit.granted) {
       throw new ErreurPhoto(
         droit.canAskAgain
-          ? 'Autorisez la caméra pour photographier le vêtement.'
+          ? 'Autorisez la caméra pour prendre la photo.'
           : 'La caméra est refusée. Autorisez-la dans les réglages du téléphone.',
       );
     }
@@ -42,17 +45,17 @@ export async function prendrePhoto(source: 'camera' | 'galerie'): Promise<PhotoP
     ? await ImagePicker.launchCameraAsync(options)
     : await ImagePicker.launchImageLibraryAsync(options);
   if (resultat.canceled || !resultat.assets?.length) return null;
-  return compresser(resultat.assets[0]);
+  return compresser(resultat.assets[0], coteMax);
 }
 
-async function compresser(image: ImagePicker.ImagePickerAsset): Promise<PhotoPrete> {
+async function compresser(image: ImagePicker.ImagePickerAsset, coteMax: number): Promise<PhotoPrete> {
   const nom = `${(image.fileName || 'photo').replace(/\.[^.]+$/, '')}.jpg`;
   try {
     const contexte = ImageManipulator.manipulate(image.uri);
     const { width, height } = image;
     // Dimensions inconnues (0) : on réduit par la largeur, sans agrandir une petite image
-    if (!width || !height || Math.max(width, height) > COTE_MAX) {
-      contexte.resize(width >= height ? { width: COTE_MAX, height: null } : { width: null, height: COTE_MAX });
+    if (!width || !height || Math.max(width, height) > coteMax) {
+      contexte.resize(width >= height ? { width: coteMax, height: null } : { width: null, height: coteMax });
     }
     const rendu = await contexte.renderAsync();
     const fichier = await rendu.saveAsync({ format: SaveFormat.JPEG, compress: QUALITE });

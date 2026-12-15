@@ -6,7 +6,8 @@
  * Le bouton central, rond et surélevé, ouvre le scanner plein écran.
  * Les onglets suivent les droits : sans « production.voir », pas d'Atelier ;
  * sans « commandes.voir », pas de Commandes. En circuit SIMPLE (dépôt →
- * retrait), pas d'Atelier.
+ * retrait), pas d'Atelier. Si le gérant a choisi les menus de l'utilisateur,
+ * seuls les onglets de ces menus apparaissent (voitMenu).
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -25,10 +26,11 @@ function icone(actif: NomIcone, inactif: NomIcone) {
 }
 
 export default function Onglets() {
-  const { peut, circuitSimple } = useSession();
+  const { peut, voitMenu, circuitSimple } = useSession();
   const router = useRouter();
   const marges = useSafeAreaInsets();
-  const peutScanner = peut('production.voir') || peut('commandes.voir');
+  // Le menu « Scanner » n'existe pas sur le web en circuit simple : on ne le filtre pas alors
+  const peutScanner = (peut('production.voir') || peut('commandes.voir')) && (circuitSimple || voitMenu('scanner'));
 
   return (
     <Tabs
@@ -45,7 +47,7 @@ export default function Onglets() {
       <Tabs.Screen name="index" options={{ title: 'Accueil', tabBarIcon: icone('home', 'home-outline') }} />
       <Tabs.Screen
         name="atelier"
-        options={{ title: 'Atelier', tabBarIcon: icone('color-wand', 'color-wand-outline'), href: peut('production.voir') && !circuitSimple ? undefined : null }}
+        options={{ title: 'Atelier', tabBarIcon: icone('color-wand', 'color-wand-outline'), href: peut('production.voir') && !circuitSimple && voitMenu('atelier') ? undefined : null }}
       />
       <Tabs.Screen
         name="scan"
@@ -69,7 +71,7 @@ export default function Onglets() {
       />
       <Tabs.Screen
         name="commandes"
-        options={{ title: 'Commandes', tabBarIcon: icone('receipt', 'receipt-outline'), href: peut('commandes.voir') ? undefined : null }}
+        options={{ title: 'Commandes', tabBarIcon: icone('receipt', 'receipt-outline'), href: peut('commandes.voir') && voitMenu('commandes') ? undefined : null }}
       />
       <Tabs.Screen name="profil" options={{ title: 'Profil', tabBarIcon: icone('person-circle', 'person-circle-outline') }} />
     </Tabs>

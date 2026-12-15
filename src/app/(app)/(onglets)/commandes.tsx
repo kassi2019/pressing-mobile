@@ -32,7 +32,7 @@ const FILTRES = [
 export default function Commandes() {
   const router = useRouter();
   const message = useMessages();
-  const { peut, circuitSimple } = useSession();
+  const { peut, voitMenu, circuitSimple } = useSession();
   // Recherche transmise par la saisie d'un code (accueil, scanner)
   const params = useLocalSearchParams<{ recherche?: string }>();
   const [saisie, setSaisie] = useState(params.recherche ?? '');
@@ -84,7 +84,7 @@ export default function Commandes() {
       <EnTete
         titre="Commandes"
         sousTitre={donnees ? `${donnees.total} commande${donnees.total > 1 ? 's' : ''}` : ' '}
-        droite={peut('commandes.creer') ? (
+        droite={peut('commandes.creer') && voitMenu('reception') ? (
           <Pressable
             onPress={() => router.push('/nouvelle-commande')}
             style={({ pressed }) => [styles.ajouter, pressed && { opacity: 0.8 }]}

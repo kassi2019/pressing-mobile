@@ -125,6 +125,22 @@ export async function jetonEnregistre() {
 
 export const lireJetonAcces = () => jetonAcces;
 
+// ----------------------------------------------------------- Fin de période d'essai
+/** Le backend renvoie 401 + code ESSAI_EXPIRE quand l'essai du pressing est terminé. */
+export const estEssaiExpire = (e: unknown): e is ErreurApi =>
+  e instanceof ErreurApi && (e.donnees as { code?: string } | undefined)?.code === 'ESSAI_EXPIRE';
+
+/** Motif de la dernière déconnexion forcée, affiché une fois sur l'écran de connexion. */
+let motifDeconnexion = '';
+export function noterMotifDeconnexion(e: unknown) {
+  motifDeconnexion = estEssaiExpire(e) ? e.message : '';
+}
+export function lireMotifDeconnexion() {
+  const m = motifDeconnexion;
+  motifDeconnexion = '';
+  return m;
+}
+
 let renouvellementEnCours: Promise<Session> | null = null;
 
 /** Échange le jeton de renouvellement contre une nouvelle session (une seule fois à la fois). */
@@ -206,8 +222,9 @@ async function renouvelerOuDeconnecter() {
     // Pas de réseau : on garde la session pour réessayer plus tard
     if (e instanceof ErreurApi && e.statut === 0) throw e;
     await memoriserJetons(null, null);
+    noterMotifDeconnexion(e);
     surSessionPerdue?.();
-    throw new ErreurApi('Votre session a expiré. Reconnectez-vous.', 401);
+    throw new ErreurApi(estEssaiExpire(e) ? e.message : 'Votre session a expiré. Reconnectez-vous.', 401);
   }
 }
 
@@ -216,7 +233,7 @@ export const api = {
   post: <T>(chemin: string, corps?: unknown) => appeler<T>('POST', chemin, corps ?? {}),
   patch: <T>(chemin: string, corps?: unknown) => appeler<T>('PATCH', chemin, corps ?? {}),
   /** Comme post/patch, mais renvoie aussi le message de l'API (« Statut mis à jour »…). */
-  async envoyer<T>(methode: 'POST' | 'PATCH', chemin: string, corps?: unknown, entetes?: Record<string, string>) {
+  async envoyer<T>(methode: 'POST' | 'PATCH' | 'DELETE', chemin: string, corps?: unknown, entetes?: Record<string, string>) {
     try {
       return await brut<T>(methode, chemin, corps ?? {}, entetes);
     } catch (e) {
@@ -248,6 +265,32 @@ export const api = {
     }
     await renouvelerOuDeconnecter();
     return brut<T>('POST', chemin, await formulaire());
+  },
+  /**
+   * Image protégée (ex. photo de profil) lue avec le jeton de connexion,
+   * renvoyée en « data:image/…;base64 » affichable par <Image>.
+   */
+  async image(chemin: string): Promise<string> {
+    const lire = async () => {
+      const r = await fetch(`${lireAdresseServeur()}${chemin}`, {
+        headers: jetonAcces ? { Authorization: `Bearer ${jetonAcces}` } : {},
+      });
+      if (!r.ok) throw new ErreurApi(`Erreur ${r.status}`, r.status);
+      const blob = await r.blob();
+      return new Promise<string>((ok, ko) => {
+        const lecteur = new FileReader();
+        lecteur.onload = () => ok(String(lecteur.result));
+        lecteur.onerror = () => ko(new ErreurApi('Image illisible', 0));
+        lecteur.readAsDataURL(blob);
+      });
+    };
+    try {
+      return await lire();
+    } catch (e) {
+      if (!(e instanceof ErreurApi) || e.statut !== 401) throw e;
+    }
+    await renouvelerOuDeconnecter();
+    return lire();
   },
   /** Connexion : sans jeton ni renouvellement. */
   connexion: (matricule: string, motDePasse: string) =>

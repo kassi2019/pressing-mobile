@@ -18,11 +18,12 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, messageErreur } from '@/api/client';
 import type { TableauDeBord } from '@/api/types';
+import { AvatarUtilisateur } from '@/components/AvatarUtilisateur';
 import { useMessages } from '@/components/Messages';
-import { Avatar, BadgeStatut, Carte, Champ, Etiquette, Section, Touchable, type NomIcone } from '@/components/ui';
+import { BadgeStatut, Carte, Champ, Etiquette, Section, Touchable, type NomIcone } from '@/components/ui';
 import { useSession } from '@/session/SessionContext';
 import { couleurs, espaces, ombre, rayons, textes } from '@/theme';
-import { date, depuis, enRetard, initiales, montant } from '@/utils/format';
+import { date, depuis, enRetard, montant } from '@/utils/format';
 import { useDonnees } from '@/utils/useDonnees';
 import { chercherCode } from '@/utils/rechercheCode';
 
@@ -32,7 +33,7 @@ function salutation() {
 }
 
 export default function Accueil() {
-  const { utilisateur, peut, circuitSimple, actualiser: actualiserProfil } = useSession();
+  const { utilisateur, peut, voitMenu, circuitSimple, actualiser: actualiserProfil } = useSession();
   const router = useRouter();
   const message = useMessages();
   const marges = useSafeAreaInsets();
@@ -40,8 +41,8 @@ export default function Accueil() {
   const [code, setCode] = useState('');
   const [recherche, setRecherche] = useState(false);
 
-  const voitTableau = peut('tableau_de_bord.voir');
-  const peutScanner = peut('production.voir') || peut('commandes.voir');
+  const voitTableau = peut('tableau_de_bord.voir') && voitMenu('tableau-de-bord');
+  const peutScanner = (peut('production.voir') || peut('commandes.voir')) && (circuitSimple || voitMenu('scanner'));
   const agences = utilisateur?.agences ?? [];
 
   const { donnees, erreur, actualisation, actualiser } = useDonnees<TableauDeBord | null>(
@@ -93,7 +94,7 @@ export default function Accueil() {
               </View>
             </View>
             <Touchable onPress={() => router.push('/profil')} accessibilityRole="button" accessibilityLabel="Mon profil">
-              <Avatar texte={initiales(utilisateur)} taille={48} clair />
+              <AvatarUtilisateur utilisateur={utilisateur} taille={48} clair />
             </Touchable>
           </View>
 
@@ -119,7 +120,7 @@ export default function Accueil() {
 
         <View style={styles.contenu}>
           {/* ------------------------------------------------ Nouvelle commande */}
-          {peut('commandes.creer') && (
+          {peut('commandes.creer') && voitMenu('reception') && (
             <Touchable onPress={() => router.push('/nouvelle-commande')} style={styles.nouvelle} accessibilityRole="button">
               <View style={styles.nouvelleIcone}>
                 <Ionicons name="add" size={30} color={couleurs.primaire} />
