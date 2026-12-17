@@ -4,6 +4,8 @@
  * =============================================================================
  * - bandeau de bienvenue (pressing, agence) ;
  * - grand bouton « Scanner » et saisie manuelle d'un code vêtement ;
+ * - « Retraits du jour » (droit notifications.envoyer) : nombre de clients à
+ *   prévenir aujourd'hui sur WhatsApp, même à 0 ;
  * - avec « tableau_de_bord.voir » : chiffres du jour, vêtements bloqués et
  *   commandes urgentes (express ou retrait dépassé).
  * Tirer vers le bas pour actualiser (chiffres et profil : droits, circuit).
@@ -44,6 +46,14 @@ export default function Accueil() {
   const voitTableau = peut('tableau_de_bord.voir') && voitMenu('tableau-de-bord');
   const peutScanner = (peut('production.voir') || peut('commandes.voir')) && (circuitSimple || voitMenu('scanner'));
   const agences = utilisateur?.agences ?? [];
+  const voitRetraitsDuJour = peut('notifications.envoyer') && voitMenu('retraits-du-jour');
+  // Relu à chaque retour sur l'accueil (après avoir prévenu des clients)
+  const { donnees: compteur, actualiser: actualiserCompteur } = useDonnees<{ aPrevenir: number } | null>(
+    () => (voitRetraitsDuJour
+      ? api.get<{ aPrevenir: number }>(`/notifications/retraits/compteur${agenceId ? `?agenceId=${agenceId}` : ''}`)
+      : Promise.resolve(null)),
+    [agenceId, voitRetraitsDuJour],
+  );
 
   const { donnees, erreur, actualisation, actualiser } = useDonnees<TableauDeBord | null>(
     () => (voitTableau ? api.get<TableauDeBord>(`/tableau-de-bord${agenceId ? `?agenceId=${agenceId}` : ''}`) : Promise.resolve(null)),
@@ -78,7 +88,7 @@ export default function Accueil() {
       <StatusBar style="light" />
       <ScrollView
         contentContainerStyle={{ paddingBottom: espaces.xxl }}
-        refreshControl={<RefreshControl refreshing={actualisation} onRefresh={() => { actualiserProfil().catch(() => {}); actualiser(); }} tintColor={couleurs.primaire} colors={[couleurs.primaire]} />}
+        refreshControl={<RefreshControl refreshing={actualisation} onRefresh={() => { actualiserProfil().catch(() => {}); actualiser(); actualiserCompteur(); }} tintColor={couleurs.primaire} colors={[couleurs.primaire]} />}
         keyboardShouldPersistTaps="handled"
       >
         {/* ------------------------------------------------ Bandeau */}
@@ -131,6 +141,28 @@ export default function Accueil() {
               </View>
               <Ionicons name="chevron-forward" size={22} color="#FFFFFF" />
             </Touchable>
+          )}
+
+          {/* ------------------------------------------------ Retraits du jour (WhatsApp) */}
+          {voitRetraitsDuJour && (
+            <Carte style={styles.retraits} onPress={() => router.push('/retraits-du-jour')}>
+              <View style={styles.retraitsIcone}>
+                <Ionicons name="logo-whatsapp" size={26} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[textes.sousTitre, { fontSize: 17 }]}>Retraits du jour</Text>
+                <Text style={textes.doux}>Prévenir les clients sur WhatsApp</Text>
+              </View>
+              {compteur && (
+                <View style={[styles.compteur, !compteur.aPrevenir && styles.compteurVide]}
+                  accessibilityLabel={compteur.aPrevenir ? `${compteur.aPrevenir} client(s) à prévenir aujourd’hui` : 'Aucun client à prévenir aujourd’hui'}>
+                  <Text style={[styles.compteurTexte, !compteur.aPrevenir && { color: couleurs.texteDoux }]}>
+                    {compteur.aPrevenir > 99 ? '99+' : compteur.aPrevenir}
+                  </Text>
+                </View>
+              )}
+              <Ionicons name="chevron-forward" size={22} color={couleurs.texteTresDoux} />
+            </Carte>
           )}
 
           {/* ------------------------------------------------ Scanner */}
@@ -311,6 +343,14 @@ const styles = StyleSheet.create({
 
   contenu: { paddingHorizontal: espaces.l, marginTop: -44, width: '100%', maxWidth: 720, alignSelf: 'center' },
   carteScan: { padding: 0, overflow: 'hidden' },
+  retraits: { flexDirection: 'row', alignItems: 'center', gap: espaces.l, marginBottom: espaces.l },
+  retraitsIcone: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center' },
+  compteur: {
+    minWidth: 30, height: 30, paddingHorizontal: 8, borderRadius: 15, backgroundColor: couleurs.danger,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  compteurVide: { backgroundColor: couleurs.fond, borderWidth: 1, borderColor: couleurs.bordure },
+  compteurTexte: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
   scan: { flexDirection: 'row', alignItems: 'center', gap: espaces.l, padding: espaces.l },
   scanIcone: {
     width: 56, height: 56, borderRadius: 18, backgroundColor: couleurs.primaire, alignItems: 'center', justifyContent: 'center',

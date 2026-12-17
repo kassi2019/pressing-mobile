@@ -23,7 +23,7 @@ export interface DemandeImpression {
   commande: CommandeImprimable;
 }
 
-interface CommandeImprimable {
+export interface CommandeImprimable {
   numero: string;
   priorite: string;
   deposeLe: string;
@@ -31,11 +31,20 @@ interface CommandeImprimable {
   montantTotal: Montant;
   montantPaye: Montant;
   montantRemise: Montant;
+  /** Réductions de la promotion et des points de fidélité */
+  montantPromotion?: Montant;
+  promotion?: { nom: string } | null;
+  pointsUtilises?: number;
+  montantPoints?: Montant;
+  pointsGagnes?: number;
   solde: Montant;
   jeton: string | null;
-  pressing: { nom: string; telephone: string | null; enteteTicket: string | null; piedTicket: string | null; conditionsTicket?: string | null };
-  agence: { nom: string; telephone: string | null; adresse: string | null };
-  client: { nomComplet: string; telephoneMasque: string };
+  pressing: {
+    nom: string; telephone: string | null; enteteTicket: string | null; piedTicket: string | null; conditionsTicket?: string | null;
+    logoUrl?: string | null; typeImprimante?: 'THERMIQUE' | 'A4';
+  };
+  agence: { nom: string; telephone: string | null; adresse: string | null; demiFeuilleDisponible?: boolean };
+  client: { nomComplet: string; telephoneMasque: string; soldePoints?: number };
   creePar: Personne;
   supplements: { id: number; libelle: string; montant: Montant }[];
   vetements: {
@@ -52,7 +61,7 @@ interface CommandeImprimable {
   }[];
 }
 
-const urlQr = (jeton: string) => `${adresseWeb()}/q/${jeton}`;
+export const urlQr = (jeton: string) => `${adresseWeb()}/q/${jeton}`;
 
 /** « Jean Kouadio » → « Jean K. » (nom abrégé sur le ticket, §12.4) */
 function nomAbrege(nom: string) {
@@ -115,6 +124,8 @@ function ticketDepot(t: TicketEscPos, d: DemandeImpression) {
   for (const g of groupes.values()) t.ligne(`${g.quantite} x ${g.libelle}`, montant(g.montant));
   for (const s of c.supplements) t.ligne(s.libelle, montant(s.montant));
   if (Number(c.montantRemise) > 0) t.ligne('Remise', `-${montant(c.montantRemise)}`);
+  if (Number(c.montantPromotion) > 0) t.ligne(c.promotion?.nom || 'Promotion', `-${montant(c.montantPromotion)}`);
+  if (Number(c.montantPoints) > 0) t.ligne(`Points fidélité (${c.pointsUtilises})`, `-${montant(c.montantPoints)}`);
   t.separateur();
 
   t.gras().ligne('TOTAL', montant(c.montantTotal)).normal();
@@ -122,6 +133,11 @@ function ticketDepot(t: TicketEscPos, d: DemandeImpression) {
   t.gras().ligne('RESTE', montant(c.solde)).normal();
   const moyens = [...new Set(c.paiements.filter((p) => p.statut === 'CONFIRME').map((p) => LIBELLES_MOYEN[p.moyen] ?? p.moyen))];
   if (moyens.length) t.texte(`Paiement : ${moyens.join(', ')}`);
+  const pointsGagnes = c.pointsGagnes ?? 0;
+  const soldePoints = c.client.soldePoints ?? 0;
+  if (pointsGagnes > 0 || soldePoints > 0) {
+    t.texte(`Points fidélité${pointsGagnes > 0 ? ` : +${pointsGagnes}` : ''} - solde ${soldePoints}`);
+  }
   t.separateur();
 
   t.centre().texte('Scanner le QR pour identifier la commande auprès du pressing.');

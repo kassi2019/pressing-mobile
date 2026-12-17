@@ -31,7 +31,7 @@ import { ErreurPhoto, prendrePhoto } from '@/utils/photos';
 interface Infos { nom: string; prenoms: string; telephone: string; email: string }
 
 export default function Profil() {
-  const { utilisateur, deconnecter, majUtilisateur } = useSession();
+  const { utilisateur, deconnecter, majUtilisateur, imprimanteA4 } = useSession();
   const message = useMessages();
   const router = useRouter();
   const marges = useSafeAreaInsets();
@@ -160,6 +160,7 @@ export default function Profil() {
                 <View style={{ flex: 1 }}>
                   <Text style={[textes.corps, { fontWeight: '600' }]}>Imprimante</Text>
                   <Text style={textes.petit}>{imprimante ?? 'Aucune : touchez pour la relier'}</Text>
+                  {imprimanteA4 && <Text style={textes.petit}>Reçus : imprimante A4 (service d’impression du téléphone). Thermique : étiquettes.</Text>}
                 </View>
                 <Ionicons name="chevron-forward" size={20} color={couleurs.texteTresDoux} />
               </Touchable>

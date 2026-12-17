@@ -5,12 +5,12 @@
  * Agence, priorité (l'express coche le supplément « urgence »), date de
  * retrait (proposée selon les délais ; un toucher pour les 3 prochaines semaines,
  * « Autre date » ouvre le calendrier), suppléments,
- * remise avec motif, avance (si l'utilisateur peut encaisser) avec monnaie à
+ * remise avec motif, promotion et points de fidélité (forfait PREMIUM), avance (si l'utilisateur peut encaisser) avec monnaie à
  * rendre, puis le récapitulatif.
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Catalogue } from '@/api/types';
 import { Calendrier } from '@/components/Calendrier';
@@ -40,7 +40,9 @@ type Montants = { sousTotal: number; supplements: { id: number; nom: string; mon
 /** Saisie d'un montant : chiffres seulement. */
 export const versNombre = (t: string) => Number(t.replace(/\D/g, '')) || 0;
 
-export function EtapeDepot({ catalogue, depot, changer, agences, peutEncaisser, montants, pieces, jourPropose, jourRetrait }: {
+export function EtapeDepot({
+  catalogue, depot, changer, agences, peutEncaisser, montants, pieces, jourPropose, jourRetrait, reductions, lignesReduction = [],
+}: {
   catalogue: Catalogue;
   depot: Depot;
   changer: (modif: Partial<Depot>) => void;
@@ -50,6 +52,10 @@ export function EtapeDepot({ catalogue, depot, changer, agences, peutEncaisser, 
   pieces: number;
   jourPropose: string;
   jourRetrait: string;
+  /** Bloc promotion / points (forfait PREMIUM), affiché après la remise */
+  reductions?: ReactNode;
+  /** Lignes du récapitulatif : promotion, points */
+  lignesReduction?: { libelle: string; montant: number }[];
 }) {
   // Les 3 prochaines semaines, à partir d'aujourd'hui (fixées à l'ouverture)
   const [jours] = useState(() => Array.from({ length: 21 }, (_, i) => jour(Date.now() + i * 86_400_000)));
@@ -164,6 +170,8 @@ export function EtapeDepot({ catalogue, depot, changer, agences, peutEncaisser, 
         </View>
       </Section>
 
+      {reductions}
+
       {/* ------------------------------------------------ Avance */}
       <Section titre="Avance">
         {peutEncaisser ? (
@@ -212,6 +220,7 @@ export function EtapeDepot({ catalogue, depot, changer, agences, peutEncaisser, 
           <LigneMontant libelle={`${pieces} pièce${pieces > 1 ? 's' : ''}`} valeur={montant(montants.sousTotal)} />
           {montants.supplements.map((s) => <LigneMontant key={s.id} libelle={s.nom} valeur={`+ ${montant(s.montant)}`} />)}
           {remise > 0 && <LigneMontant libelle="Remise" valeur={`− ${montant(remise)}`} />}
+          {lignesReduction.filter((l) => l.montant > 0).map((l) => <LigneMontant key={l.libelle} libelle={l.libelle} valeur={`− ${montant(l.montant)}`} />)}
           <LigneMontant libelle="Total" valeur={<Text style={styles.total}>{montant(montants.total)}</Text>} />
           {avance > 0 && <LigneMontant libelle={`Avance · ${LIBELLES_MOYEN[depot.moyen] ?? depot.moyen}`} valeur={montant(avance)} />}
           <LigneMontant

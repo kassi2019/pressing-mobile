@@ -10,27 +10,34 @@
  * ticket de dépôt, reçus de paiement et de retrait (plus d'étiquettes par
  * vêtement). Commande créée au comptoir : une fois le ticket confirmé, retour
  * direct au formulaire de nouvelle commande.
+ * WhatsApp (forfait avec notifications, droit notifications.envoyer) :
+ * « Prévenir le client » (commande en cours, noté comme prévenu) et, juste
+ * après un retrait, « Remercier sur WhatsApp » avec les points gagnés.
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { api } from '@/api/client';
+import { api, messageErreur } from '@/api/client';
 import type { DetailCommande } from '@/api/types';
 import { EnTete } from '@/components/EnTete';
 import { Historique } from '@/components/Historique';
+import { useMessages } from '@/components/Messages';
 import { useImpression } from '@/impression/useImpression';
 import { useSession } from '@/session/SessionContext';
 import { BadgeStatut, Bouton, Carte, Chargement, Etiquette, Ligne, MessageErreur, Section, Touchable } from '@/components/ui';
 import { couleurs, espaces, rayons, textes } from '@/theme';
 import { date, dateHeure, enRetard, LIBELLES_MOYEN, montant, nomPersonne, STATUTS_RECLAMATION } from '@/utils/format';
 import { useDonnees } from '@/utils/useDonnees';
+import { messageRemerciement, messageRetrait, ouvrirWhatsapp } from '@/utils/whatsapp';
 
 export default function DetailCommandeEcran() {
   // nouvelle=1 : commande qui vient d'être créée sur le téléphone
-  const { id, nouvelle } = useLocalSearchParams<{ id: string; nouvelle?: string }>();
+  // retrait=1 : retour de l'écran de remise au client
+  const { id, nouvelle, retrait } = useLocalSearchParams<{ id: string; nouvelle?: string; retrait?: string }>();
   const router = useRouter();
+  const message = useMessages();
   const { peut, voitMenu, circuitSimple } = useSession();
   const { donnees: c, erreur, chargement, actualisation, actualiser, recharger } = useDonnees(
     () => api.get<DetailCommande>(`/commandes/${id}`),
@@ -62,6 +69,28 @@ export default function DetailCommandeEcran() {
   // Remise possible : circuit simple = tout vêtement non remis ; complet = vêtements prêts
   const remettables = c.vetements.filter((v) => (circuitSimple ? !['DELIVERED', 'CANCELLED'].includes(v.statut) : v.statut === 'READY')).length;
   const peutRemettre = c.statut !== 'CANCELLED' && remettables > 0 && peut('retraits.confirmer') && voitMenu('retraits');
+  const peutPrevenir = peut('notifications.envoyer') && !!c.client.telephone;
+  const enCours = !['DELIVERED', 'CANCELLED'].includes(c.statut);
+  const lignePoints = (c.pointsGagnes ?? 0) > 0 || (c.client.soldePoints ?? 0) > 0;
+  const nbVetements = c.vetements.filter((v) => v.statut !== 'CANCELLED').length;
+
+  /** Ouvre WhatsApp avec le message « commande prête » et note le client comme prévenu. */
+  async function prevenir() {
+    if (!c) return;
+    const ok = await ouvrirWhatsapp(c.client.telephone, messageRetrait({ ...c, enRetard: retard, _count: { vetements: nbVetements } }, c.pressing));
+    if (!ok) { message.erreur('Impossible d’ouvrir WhatsApp sur ce téléphone.'); return; }
+    try {
+      await api.post(`/notifications/commandes/${c.id}/prevenu`);
+      recharger();
+    } catch (e) {
+      message.erreur(messageErreur(e));
+    }
+  }
+  async function remercier() {
+    if (!c) return;
+    const ok = await ouvrirWhatsapp(c.client.telephone, messageRemerciement(c));
+    if (!ok) message.erreur('Impossible d’ouvrir WhatsApp sur ce téléphone.');
+  }
 
   return (
     <View style={{ flex: 1 }}>
@@ -111,6 +140,22 @@ export default function DetailCommandeEcran() {
           />
         )}
 
+        {/* ------------------------------------------------ WhatsApp */}
+        {peutPrevenir && retrait === '1' && (
+          <Bouton titre="Remercier sur WhatsApp" icone="logo-whatsapp" variante="succes" onPress={remercier} style={{ marginTop: espaces.m }} />
+        )}
+        {peutPrevenir && enCours && (
+          <Bouton
+            titre={c.clientPrevenuLe ? 'Prévenir à nouveau (WhatsApp)' : 'Prévenir le client (WhatsApp)'}
+            icone="logo-whatsapp" variante="clair" onPress={prevenir} style={{ marginTop: espaces.m }}
+          />
+        )}
+        {!!c.clientPrevenuLe && (
+          <Text style={[textes.petit, { marginTop: espaces.s, textAlign: 'center' }]}>
+            Client prévenu le {dateHeure(c.clientPrevenuLe)}{c.clientPrevenuPar ? ` par ${nomPersonne(c.clientPrevenuPar)}` : ''}
+          </Text>
+        )}
+
         {/* ------------------------------------------------ Impression */}
         <Section titre="Imprimer">
           <View style={styles.impressions}>
@@ -143,17 +188,27 @@ export default function DetailCommandeEcran() {
         {/* ------------------------------------------------ Montants */}
         <Section titre="Paiement">
           <Carte style={{ paddingVertical: espaces.xs }}>
+            {Number(c.montantRemise) > 0 && <Ligne libelle="Remise" valeur={`− ${montant(c.montantRemise)}`} />}
+            {Number(c.montantPromotion) > 0 && <Ligne libelle={c.promotion?.nom ?? 'Promotion'} valeur={`− ${montant(c.montantPromotion)}`} />}
+            {Number(c.montantPoints) > 0 && <Ligne libelle={`Points fidélité (${c.pointsUtilises})`} valeur={`− ${montant(c.montantPoints)}`} />}
             <Ligne libelle="Total" valeur={montant(c.montantTotal)} />
             <Ligne libelle="Déjà payé" valeur={montant(c.montantPaye)} />
             <Ligne
               libelle="Reste à payer"
-              derniere={!c.paiements.length}
+              derniere={!c.paiements.length && !lignePoints}
               valeur={
                 <Text style={[styles.solde, { color: solde > 0 ? couleurs.alerte : couleurs.succes }]}>
                   {solde > 0 ? montant(solde) : 'Soldé ✓'}
                 </Text>
               }
             />
+            {lignePoints && (
+              <Ligne
+                libelle="Points fidélité"
+                derniere={!c.paiements.length}
+                valeur={`${(c.pointsGagnes ?? 0) > 0 ? `+${c.pointsGagnes} · ` : ''}solde ${c.client.soldePoints ?? 0}`}
+              />
+            )}
             {c.paiements.map((p, i) => (
               <View key={p.id} style={[styles.paiement, i === c.paiements.length - 1 && { borderBottomWidth: 0 }]}>
                 <View style={[styles.paiementIcone, { backgroundColor: p.type === 'REMBOURSEMENT' ? couleurs.dangerClair : couleurs.succesClair }]}>

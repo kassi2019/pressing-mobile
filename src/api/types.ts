@@ -12,11 +12,13 @@ export interface Utilisateur {
   email: string | null;
   telephone: string | null;
   doitChangerMdp: boolean;
-  pressing: { id: number; code: string; nom: string; statut: string; logoUrl: string | null; modeCircuit?: 'SIMPLE' | 'COMPLET' } | null;
+  pressing: { id: number; code: string; nom: string; statut: string; logoUrl: string | null; modeCircuit?: 'SIMPLE' | 'COMPLET'; typeImprimante?: 'THERMIQUE' | 'A4' } | null;
   roles: { code: string; libelle: string }[];
   permissions: string[];
   /** Menus affectés par le gérant (écran Utilisateurs du web) ; null = selon les rôles */
   menus?: string[] | null;
+  /** Fonctionnalités du forfait (PROMOTIONS_FIDELITE…) ; null = pas de restriction */
+  fonctionnalites?: string[] | null;
   /** Photo de profil présente ; photoVersion change à chaque nouvelle photo */
   aPhoto?: boolean;
   photoVersion?: number | null;
@@ -155,10 +157,22 @@ export interface DetailCommande {
   montantTotal: Montant;
   montantPaye: Montant;
   solde: Montant;
-  agence: { id: number; nom: string };
+  sousTotal?: Montant;
+  montantSupplements?: Montant;
+  montantRemise?: Montant;
+  /** Promotion appliquée (une au plus) et points de fidélité utilisés / gagnés */
+  promotion?: { id: number; nom: string; code: string | null } | null;
+  montantPromotion?: Montant;
+  pointsUtilises?: number;
+  montantPoints?: Montant;
+  pointsGagnes?: number;
+  /** Client prévenu sur WhatsApp (écran Retraits du jour) */
+  clientPrevenuLe?: string | null;
+  clientPrevenuPar?: Personne | null;
+  agence: { id: number; nom: string; telephone?: string | null };
   /** Réglages du pressing utiles à l'écran (retrait partiel autorisé ou non) */
-  pressing?: { retraitPartielAutorise: boolean };
-  client: { id: number; nomComplet: string; telephone: string; telephoneMasque: string };
+  pressing?: { nom?: string; telephone?: string | null; retraitPartielAutorise: boolean };
+  client: { id: number; nomComplet: string; telephone: string; telephoneMasque: string; soldePoints?: number };
   vetements: {
     id: number;
     code: string;
@@ -234,4 +248,51 @@ export interface ClientListe {
   telephone: string;
   nbCommandes?: number;
   soldeDu?: number;
+  soldePoints?: number;
+  accepteOffresWhatsapp?: boolean;
+}
+
+// ------------------------------------------------------------ Promotions et fidélité
+/** POST /promotions/applicables : la plus avantageuse en premier */
+export interface PromotionApplicable {
+  id: number;
+  nom: string;
+  description: string | null;
+  type: 'POURCENTAGE' | 'MONTANT' | string;
+  valeur: number;
+  code: string | null;
+  montant: number;
+}
+
+/** GET /fidelite : barème du pressing ; disponible = activé et inclus dans le forfait */
+export interface ReglesFidelite {
+  fideliteActive: boolean;
+  fideliteMontantParPoint: Montant;
+  fideliteValeurPoint: Montant;
+  fideliteSeuilPoints: number;
+  disponible: boolean;
+}
+
+// ------------------------------------------------------------ Retraits du jour (WhatsApp)
+export interface CommandeARetirer {
+  id: number;
+  numero: string;
+  deposeLe: string;
+  retraitPrevuLe: string | null;
+  statut: string;
+  montantTotal: Montant;
+  solde: Montant;
+  clientPrevenuLe: string | null;
+  clientPrevenuPar: Personne | null;
+  client: { id: number; nomComplet: string; telephone: string | null; soldePoints: number };
+  agence: { id: number; nom: string; telephone: string | null };
+  _count: { vetements: number };
+  vetementsPrets: number;
+  enRetard: boolean;
+}
+
+export interface RetraitsDuJour {
+  pressing: { nom: string; telephone: string | null; modeCircuit: string };
+  jour: string;
+  commandes: CommandeARetirer[];
 }

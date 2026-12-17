@@ -5,7 +5,8 @@
  * Trois étapes, comme au comptoir :
  *   1. Client : recherche par téléphone ou nom, ou création rapide ;
  *   2. Vêtements : type → prestation (prix en vigueur), quantité, détails ;
- *   3. Dépôt : agence, express, date de retrait, suppléments, remise, avance.
+ *   3. Dépôt : agence, express, date de retrait, suppléments, remise,
+ *      promotion et points de fidélité (forfait PREMIUM), avance.
  * « Valider » enregistre la commande puis ouvre son détail, qui lance
  * l'impression du ticket puis propose les étiquettes. Les photos prises
  * pendant la saisie partent ensuite, chacune sur son vêtement.
@@ -22,7 +23,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, messageErreur, nouvelleCle } from '@/api/client';
-import type { Catalogue, ClientListe } from '@/api/types';
+import type { Catalogue, ClientListe, PromotionApplicable, ReglesFidelite } from '@/api/types';
 import { EnTete } from '@/components/EnTete';
 import { FeuilleBas } from '@/components/FeuilleBas';
 import { useMessages } from '@/components/Messages';
@@ -33,6 +34,7 @@ import {
 import { EtapeClient } from '@/reception/EtapeClient';
 import { EtapeDepot, versNombre, type Depot } from '@/reception/EtapeDepot';
 import { EtapeVetements } from '@/reception/EtapeVetements';
+import { Reductions } from '@/reception/Reductions';
 import { useSession } from '@/session/SessionContext';
 import { couleurs, espaces, ombre, rayons, textes } from '@/theme';
 import { montant, telephone } from '@/utils/format';
@@ -57,6 +59,14 @@ export default function NouvelleCommande() {
 
   const { donnees: catalogue, erreur: erreurCatalogue, chargement, actualiser } = useDonnees(() => api.get<Catalogue>('/catalogue'));
 
+  // Promotions et fidélité : seulement si le forfait les inclut (null = pas de restriction)
+  const forfaitPromos = !utilisateur?.fonctionnalites || utilisateur.fonctionnalites.includes('PROMOTIONS_FIDELITE');
+  const [fidelite, setFidelite] = useState<ReglesFidelite | null>(null);
+  useEffect(() => {
+    if (!forfaitPromos) return;
+    api.get<ReglesFidelite>('/fidelite').then(setFidelite).catch(() => setFidelite(null));
+  }, [forfaitPromos]);
+
   const [etape, setEtape] = useState(0);
   const [client, setClient] = useState<ClientListe | null>(null);
   const [lignes, setLignes] = useState<Ligne[]>([]);
@@ -71,7 +81,71 @@ export default function NouvelleCommande() {
   const defilement = useRef<ScrollViewInstance>(null);
 
   const changer = (modif: Partial<Depot>) => setDepot((d) => ({ ...d, ...modif }));
-  const montants = calculerMontants(catalogue, lignes, depot.supplementIds, versNombre(depot.remise), versNombre(depot.avance));
+  // Montant après suppléments et remise : base des promotions et des points
+  const { base } = calculerMontants(catalogue, lignes, depot.supplementIds, versNombre(depot.remise), 0);
+
+  // --- Promotions (le serveur recalcule et contrôle à la validation) ---
+  const [promotions, setPromotions] = useState<PromotionApplicable[] | null>([]);
+  const [promotionId, setPromotionId] = useState<number | null>(null);
+  const choisieAMain = useRef(false);
+  const [code, setCode] = useState('');
+  const [codeApplique, setCodeApplique] = useState('');
+  const signatureLignes = lignes.map((l) => `${l.typeVetementId}:${l.prestationId}:${l.quantite}:${l.prixUnitaire}`).join('|');
+  // Sans agence, sans vêtement ou à 0 F : aucune promotion (rien à demander au serveur)
+  const promosPossibles = forfaitPromos && !!depot.agenceId && lignes.length > 0 && base > 0;
+  useEffect(() => {
+    if (!promosPossibles) return;
+    let annule = false;
+    const minuteur = setTimeout(async () => {
+      let liste: PromotionApplicable[] = [];
+      try {
+        liste = await api.post<PromotionApplicable[]>('/promotions/applicables', {
+          agenceId: depot.agenceId,
+          clientId: client?.id,
+          base,
+          code: codeApplique || undefined,
+          lignes: lignes.map((l) => ({ typeVetementId: l.typeVetementId, prestationId: l.prestationId, montant: (l.prixUnitaire ?? 0) * (l.quantite || 0) })),
+        });
+      } catch {
+        liste = [];
+      }
+      if (annule) return;
+      setPromotions(liste);
+      // La plus avantageuse est proposée, sauf si l'employé a choisi lui-même
+      setPromotionId((actuelle) => {
+        if (choisieAMain.current && (actuelle === null || liste.some((p) => p.id === actuelle))) return actuelle;
+        choisieAMain.current = false;
+        return liste[0]?.id ?? null;
+      });
+    }, 400);
+    return () => { annule = true; clearTimeout(minuteur); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promosPossibles, depot.agenceId, client?.id, base, signatureLignes, codeApplique]);
+  const promotionsAffichees = promosPossibles ? promotions : [];
+  function appliquerCode() {
+    const saisi = code.trim().toUpperCase();
+    if (saisi === codeApplique) return;
+    setPromotions(null); // « Recherche des promotions… » jusqu'à la réponse
+    setCodeApplique(saisi);
+  }
+  const promotion = promotionsAffichees?.find((p) => p.id === promotionId) ?? null;
+  const montantPromotion = promotion?.montant ?? 0;
+  const codeRefuse = !!codeApplique && promotionsAffichees !== null && !promotionsAffichees.some((p) => p.code === codeApplique);
+
+  // --- Points de fidélité (cumulables avec la promotion) ---
+  const [points, setPoints] = useState('');
+  const valeurPoint = Number(fidelite?.fideliteValeurPoint || 0);
+  const seuil = fidelite?.fideliteSeuilPoints ?? 0;
+  const soldePoints = client?.soldePoints ?? 0;
+  const pointsMax = fidelite?.disponible && valeurPoint > 0 && soldePoints >= seuil
+    ? Math.min(soldePoints, Math.floor(Math.max(0, base - montantPromotion) / valeurPoint))
+    : 0;
+  const pointsUtilises = Math.min(versNombre(points), pointsMax);
+  const montantPoints = Math.round(pointsUtilises * valeurPoint * 100) / 100;
+
+  const montants = calculerMontants(catalogue, lignes, depot.supplementIds, versNombre(depot.remise), versNombre(depot.avance), {
+    promotion: montantPromotion, points: montantPoints,
+  });
   const pieces = nbPieces(lignes);
 
   // Date de retrait proposée : suit les délais tant qu'elle n'a pas été choisie à la main
@@ -95,6 +169,7 @@ export default function NouvelleCommande() {
   }
 
   function choisirClient(c: ClientListe) {
+    if (c.id !== client?.id) setPoints(''); // les points sont ceux du client
     setClient(c);
     allerA(1);
   }
@@ -111,6 +186,10 @@ export default function NouvelleCommande() {
     ? 'Choisissez l’agence'
     : versNombre(depot.remise) > 0 && !depot.motifRemise.trim()
       ? 'Indiquez le motif de la remise'
+      : versNombre(points) > 0 && versNombre(points) < seuil
+        ? `Les points s’utilisent à partir de ${seuil}`
+      : versNombre(points) > pointsMax
+        ? `Au plus ${pointsMax} points pour cette commande`
       : versNombre(depot.avance) > montants.total
         ? 'L’avance dépasse le total'
         : depot.moyen === 'ESPECES' && versNombre(depot.montantRecu) > 0 && versNombre(depot.montantRecu) < versNombre(depot.avance)
@@ -141,6 +220,9 @@ export default function NouvelleCommande() {
       supplementIds: depot.supplementIds,
       remise: versNombre(depot.remise),
       motifRemise: depot.motifRemise.trim() || undefined,
+      promotionId: promotion?.id,
+      codePromo: promotion?.code || undefined,
+      pointsUtilises: pointsUtilises > 0 ? pointsUtilises : undefined,
       avance: avance > 0
         ? {
           montant: avance,
@@ -268,6 +350,19 @@ export default function NouvelleCommande() {
           <EtapeDepot
             catalogue={catalogue} depot={depot} changer={changer} agences={agences} peutEncaisser={peutEncaisser}
             montants={montants} pieces={pieces} jourPropose={jourPropose} jourRetrait={jourRetrait}
+            lignesReduction={[
+              { libelle: promotion?.nom ?? 'Promotion', montant: montantPromotion },
+              { libelle: `${pointsUtilises} points fidélité`, montant: montantPoints },
+            ]}
+            reductions={forfaitPromos && lignes.length > 0 ? (
+              <Reductions
+                promotions={promotionsAffichees} promotionId={promotionId}
+                onChoisirPromotion={(pid) => { choisieAMain.current = true; setPromotionId(pid); }}
+                code={code} setCode={setCode} onAppliquerCode={appliquerCode} codeRefuse={codeRefuse}
+                fidelite={!!fidelite?.disponible && !!client} soldePoints={soldePoints}
+                points={points} setPoints={setPoints} pointsMax={pointsMax} valeurPoint={valeurPoint} seuil={seuil}
+              />
+            ) : undefined}
           />
         )}
       </ScrollView>

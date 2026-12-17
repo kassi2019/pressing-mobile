@@ -43,6 +43,8 @@ interface ValeurSession {
   majUtilisateur: (u: Utilisateur) => void;
   /** Pressing en circuit SIMPLE (dépôt → retrait) : pas d'atelier */
   circuitSimple: boolean;
+  /** Imprimante des reçus du pressing réglée sur A4 (choix de l'administrateur) */
+  imprimanteA4: boolean;
   connecter: (matricule: string, motDePasse: string) => Promise<void>;
   deconnecter: () => Promise<void>;
   actualiser: () => Promise<void>;
@@ -149,6 +151,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       voitMenu: (code) => !Array.isArray(utilisateur?.menus) || utilisateur.menus.includes(code),
       majUtilisateur: setUtilisateur,
       circuitSimple: utilisateur?.pressing?.modeCircuit === 'SIMPLE',
+      imprimanteA4: utilisateur?.pressing?.typeImprimante === 'A4',
       connecter,
       deconnecter,
       actualiser,

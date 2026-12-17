@@ -5,11 +5,13 @@
  * Recherche par téléphone ou par nom (dès 3 caractères). Client inconnu :
  * création rapide (nom + téléphone). Même téléphone déjà enregistré (doublon
  * probable, cahier §5.3) : on propose d'utiliser la fiche existante.
+ * Case « Accepte les offres WhatsApp » : consentement du client pour recevoir
+ * les promotions (partage depuis le web).
  * =============================================================================
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { api, ErreurApi, messageErreur } from '@/api/client';
 import type { ClientListe } from '@/api/types';
 import { FeuilleBas } from '@/components/FeuilleBas';
@@ -84,7 +86,12 @@ export function EtapeClient({ onChoisir }: { onChoisir: (c: ClientListe) => void
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[textes.corps, { fontWeight: '700' }]} numberOfLines={1}>{c.nomComplet}</Text>
               <Text style={textes.doux}>{telephone(c.telephone)} · {c.nbCommandes ?? 0} commande{(c.nbCommandes ?? 0) > 1 ? 's' : ''}</Text>
-              {!!c.soldeDu && c.soldeDu > 0 && <Etiquette texte={`Reste dû ${montant(c.soldeDu)}`} />}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {!!c.soldeDu && c.soldeDu > 0 && <Etiquette texte={`Reste dû ${montant(c.soldeDu)}`} />}
+                {!!c.soldePoints && c.soldePoints > 0 && (
+                  <Etiquette texte={`${c.soldePoints} points`} icone="gift-outline" couleur={couleurs.primaire} fond={couleurs.primaireClair} />
+                )}
+              </View>
             </View>
             <Ionicons name="chevron-forward" size={20} color={couleurs.texteTresDoux} />
           </Carte>
@@ -120,6 +127,7 @@ function FeuilleClient({ visible, telephoneInitial, nomInitial, onFermer, onEnre
   const [nom, setNom] = useState(nomInitial);
   const [tel, setTel] = useState(telephoneInitial);
   const [adresse, setAdresse] = useState('');
+  const [offres, setOffres] = useState(false);
   const [doublon, setDoublon] = useState<ClientListe | null>(null);
   const [erreur, setErreur] = useState('');
   const [enCours, setEnCours] = useState(false);
@@ -135,6 +143,7 @@ function FeuilleClient({ visible, telephoneInitial, nomInitial, onFermer, onEnre
     try {
       const r = await api.envoyer<ClientListe>('POST', '/clients', {
         nomComplet: nom.trim(), telephone: tel.trim(), adresse: adresse.trim() || undefined,
+        accepteOffresWhatsapp: offres,
         ...(ignorerDoublon ? { ignorerDoublon: true } : {}),
       });
       setDoublon(null);
@@ -174,6 +183,13 @@ function FeuilleClient({ visible, telephoneInitial, nomInitial, onFermer, onEnre
           <Champ libelle="Nom complet *" icone="person-outline" value={nom} onChangeText={setNom} placeholder="Jean Kouadio" maxLength={160} autoCapitalize="words" />
           <Champ libelle="Téléphone *" icone="call-outline" value={tel} onChangeText={setTel} placeholder="07 07 12 34 56" maxLength={30} keyboardType="phone-pad" />
           <Champ libelle="Adresse (facultatif)" icone="location-outline" value={adresse} onChangeText={setAdresse} placeholder="Quartier, repère…" maxLength={300} />
+          <Pressable onPress={() => setOffres((x) => !x)} style={styles.consentement} accessibilityRole="checkbox" accessibilityState={{ checked: offres }}>
+            <Ionicons name={offres ? 'checkbox' : 'square-outline'} size={24} color={offres ? couleurs.primaire : couleurs.texteTresDoux} />
+            <View style={{ flex: 1 }}>
+              <Text style={textes.corps}>Accepte les offres WhatsApp</Text>
+              <Text style={textes.petit}>Le client a donné son accord pour recevoir les promotions.</Text>
+            </View>
+          </Pressable>
           {!!erreur && <Text style={styles.erreur}>{erreur}</Text>}
           <Bouton titre="Enregistrer le client" icone="checkmark" enCours={enCours} onPress={() => enregistrer()} />
         </View>
@@ -191,5 +207,6 @@ const styles = StyleSheet.create({
   client: { flexDirection: 'row', alignItems: 'center', gap: espaces.m },
   doublon: { backgroundColor: couleurs.alerteClair, borderRadius: rayons.petit, padding: espaces.m, gap: 2 },
   reussite: { alignItems: 'center', gap: 4, paddingVertical: espaces.m },
+  consentement: { flexDirection: 'row', alignItems: 'center', gap: espaces.m, marginBottom: espaces.l },
   erreur: { color: couleurs.danger, fontWeight: '600', marginBottom: espaces.m },
 });

@@ -30,6 +30,7 @@ export default function EspaceConnecte() {
         <Stack.Screen name="retrait/[id]" />
         <Stack.Screen name="scanner" options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom' }} />
         <Stack.Screen name="imprimante" />
+        <Stack.Screen name="retraits-du-jour" />
         <Stack.Screen name="nouvelle-commande" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
       </Stack.Protected>
       <Stack.Screen name="mot-de-passe" />

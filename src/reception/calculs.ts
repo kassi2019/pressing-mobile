@@ -75,7 +75,15 @@ export const resumeDetails = (l: Ligne) =>
 
 export const nbPieces = (lignes: Ligne[]) => lignes.reduce((s, l) => s + (l.quantite || 0), 0);
 
-export function montants(catalogue: Catalogue | null, lignes: Ligne[], supplementIds: number[], remise: number, avance: number) {
+/**
+ * reductions : promotion et points de fidélité (en F), retirés après la remise
+ * manuelle. base = montant après suppléments et remise : c'est sur lui que
+ * le serveur calcule les promotions.
+ */
+export function montants(
+  catalogue: Catalogue | null, lignes: Ligne[], supplementIds: number[], remise: number, avance: number,
+  reductions: { promotion?: number; points?: number } = {},
+) {
   const sousTotal = arrondir(lignes.reduce((s, l) => s + (l.prixUnitaire ?? 0) * (l.quantite || 0), 0));
   const supplements = (catalogue?.supplements ?? [])
     .filter((s) => supplementIds.includes(s.id))
@@ -84,8 +92,9 @@ export function montants(catalogue: Catalogue | null, lignes: Ligne[], supplemen
       montant: s.type === 'POURCENTAGE' ? arrondir((sousTotal * Number(s.valeur)) / 100) : Number(s.valeur),
     }));
   const totalSupplements = arrondir(supplements.reduce((s, x) => s + x.montant, 0));
-  const total = Math.max(0, arrondir(sousTotal + totalSupplements - (remise || 0)));
-  return { sousTotal, supplements, total, reste: arrondir(total - (avance || 0)) };
+  const base = Math.max(0, arrondir(sousTotal + totalSupplements - (remise || 0)));
+  const total = Math.max(0, arrondir(base - (reductions.promotion || 0) - (reductions.points || 0)));
+  return { sousTotal, supplements, base, total, reste: arrondir(total - (avance || 0)) };
 }
 
 // ------------------------------------------------------------ Date de retrait

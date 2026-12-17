@@ -133,7 +133,8 @@ export default function RetraitEcran() {
       const r = await api.envoyer<{ retraitId: number }>('POST', `/commandes/${c.id}/retrait`, corps, { 'Idempotency-Key': cle.current });
       cle.current = nouvelleCle();
       message.succes(r.message || 'Vêtements remis au client');
-      router.replace(`/commande/${c.id}`);
+      // retrait=1 : le détail propose « Remercier sur WhatsApp »
+      router.replace(`/commande/${c.id}?retrait=1`);
     } catch (e) {
       message.erreur(messageErreur(e));
       // Solde ou vêtements changés entre-temps : on recharge
